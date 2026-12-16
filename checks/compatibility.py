@@ -36,7 +36,40 @@ def check_buckets(raw):
         print(unit, len(raw.files), "tags", len(rows), "buckets checked")
 
 
+def check_cte():
+    # Same meter, same TAG join. Change only the way the scope is constructed.
+    nested = """WITH r(i,tag) AS (
+        WITH m AS (SELECT node_id,tag_name FROM ET_NODE WHERE parent_id=4)
+        SELECT * FROM m
+    ) """
+    recursive = """WITH RECURSIVE r(i,tag) AS (
+        SELECT node_id,tag_name FROM ET_NODE WHERE node_id=4
+        UNION ALL
+        SELECT n.node_id,n.tag_name FROM ET_NODE n,r WHERE n.parent_id=r.i
+    ) """
+    join = "SELECT COUNT(*) FROM r,ET_USAGE d WHERE r.tag=d.name AND r.i=5"
+    expected = query("SELECT COUNT(*) FROM ET_USAGE WHERE name='BDG2.M5'")
+    assert expected == [[12124]] and query(nested + join) == expected
+    assert query(recursive + "SELECT i FROM r WHERE tag='BDG2.M5'") == [[5]]
+    tx = "SELECT COUNT(*) FROM r,ET_NODE d WHERE r.tag=d.tag_name AND r.i=5"
+    assert query(recursive + tx) == [[1]]
+    assert query(
+        "WITH b AS (" + recursive + "SELECT i FROM r) SELECT COUNT(*) FROM b"
+    ) == [[5]]
+    print("Nested CTE, nested recursion, recursive TRANSACTION join OK")
+    try:
+        rows = query(recursive + join)
+    except ValueError as error:
+        if "MACHCLI-ERR-2362" not in str(error):
+            raise
+        print("BIM-003: recursive TAG join rejected (2362)")
+    else:
+        assert rows == expected
+        print("BIM-003: recursive TAG join OK")
+
+
 def check():
+    check_cte()
     sync_rollups("BEMS_DATA")
     for key, args in [
         (

@@ -30,6 +30,26 @@ B59 ele.csv의 2018-11-12 정오부터 30일간 필요한 2,880개 표본 중 1,
 
 ## BIM-003
 
+**중첩과 재귀를 분리한 시험.** [check_cte](../checks/compatibility.py)는 건물 4 아래의 계량기 5를 사용한다. 기존 tree.sql의 `subtree, meters`는 하나의 WITH 절에 순서대로 선언한 다중 CTE다. 다음과 같이 CTE 본문 안에 WITH를 선언하는 중첩도 별도로 시험했다.
+
+| 실제 실행한 형태 | 결과 |
+|---|---|
+| 일반 CTE 안에 일반 WITH를 중첩하고 ET_USAGE와 조인 | BDG2.M5 원본과 같은 12,124건 |
+| 일반 CTE 안에 재귀 WITH를 중첩하고 계층만 조회 | 건물 1개와 계량기 4개 |
+| 재귀 CTE와 ET_NODE(TRANSACTION) 조인 | 계량기 5 한 건 |
+| 재귀 CTE 하나와 ET_USAGE(TAG) 조인 | MACHCLI-ERR-2362 |
+
+다음 SQL은 중첩이나 ROLLUP 없이 같은 오류를 재현한다. 같은 재귀 결과를 TAG의 IN 서브쿼리에 사용하거나 집계 없이 TAG 값을 한 행만 조회해도 오류가 발생했다. 해당 빌드에서 확인한 실행 조건이며 엔진 내부 원인은 미확인이다.
+
+```sql
+WITH RECURSIVE r(i,tag) AS (
+    SELECT node_id,tag_name FROM ET_NODE WHERE node_id=4
+    UNION ALL
+    SELECT n.node_id,n.tag_name FROM ET_NODE n,r WHERE n.parent_id=r.i
+)
+SELECT COUNT(*) FROM r,ET_USAGE d WHERE r.tag=d.name AND r.i=5;
+```
+
 [공조 결합 SQL](../sql/templates/impact_join.sql)에 AHU ID 2000과 2026-12-15 13~18시를 지정하면 EXPLAIN은 가능하고 실행은 MACHCLI-ERR-2362로 종료한다. [Energy Tree 결합 SQL](../sql/templates/tree.sql)도 전체 노드, electricity, 2017년 1월 1일 24시간에서 같다. 리터럴과 바인드 모두 재현했다. [재귀 SQL 원고](https://github.com/machbase/machbase/blob/703419a5999c50ccb45b445d495f059c809305c2/content/dbms/ai-search-graphrag/recursive-sql.kr.md)를 기준으로 결합 가능 여부를 시험했다.
 
 `bash checks/plans.sh`로 실행 계획을 비교한다. 배포 API는 재귀 결과에서 고유 이름을 얻어 TAG의 이름 조건에 전달한다. [호환성 시험](../checks/compatibility.py)에서 구역별 10분 평균과 [계층 시험](../checks/energy.py)에서 시간별 수량·합계를 독립 대조했다. 결합 SQL은 실행 결과가 없어 두 SQL 사이의 성능 배수나 결과 동등성을 주장할 수 없다.
