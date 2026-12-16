@@ -2,7 +2,7 @@
 
 2026-12-16 KST · Linux x86-64 · [Neo CI 49454285161](https://github.com/machbase/neo-server/actions/runs/49454285161) · v8.7.5-snapshot · dev-9.0-rc1 Standard
 
-**총 9건 중 제품 지원 범위와 원인을 우선 확인할 항목은 2건이다.** 두 건 모두 이 빌드에서 재현됐다. 데모는 대체 경로로 동작하며, 현재 엔진 결함으로 확정한 항목은 없다. 나머지는 데모에서 처리한 호환성 3건, 원자료 확인 1건, 종결 3건이다.
+**총 10건 중 제품 지원 범위와 원인을 우선 확인할 항목은 2건이다.** 두 건 모두 이 빌드에서 재현됐다. 데모는 대체 경로로 동작하며, 현재 엔진 결함으로 확정한 항목은 없다. 나머지는 데모에서 처리한 호환성 4건, 원자료 확인 1건, 종결 3건이다.
 
 [검증 결과](verification.md) · [개발 설계서](design.md) · [Energy Tree](energy-tree.md)
 
@@ -15,7 +15,7 @@
 | [BIM-003](#bim-003) · P02·P08·ET02 | 자기 참조 재귀 CTE와 TAG 조회를 한 SQL에 결합하면 **2362** | 중첩 CTE, 일반 CTE와 TAG 조인, 재귀 CTE와 TRANSACTION 조인은 정상 | 재귀 조회와 TAG 집계를 분리했다. 결합 SQL의 지원 범위와 EXPLAIN 성공 후 실행이 거부되는 이유를 확인한다. |
 | [BIM-005](#bim-005) · ET06·ET08 | 구조화 NPY·NPZ의 연간 DOUBLE 배열을 READ로 직접 투영하면 **2848** | JSONL로 8,784개 원소 저장 가능. 슬롯별 스칼라 열로 내보낸 NPY·NPZ도 정상 조회 | 두 형식을 Python에서 비교한 뒤 JSONL로 적재한다. 구조화 배열의 투영 조건과 길이 제한을 확인한다. |
 
-### 2. 데모에서 처리한 호환성 · 3건
+### 2. 데모에서 처리한 호환성 · 4건
 
 아래 조치는 데모에서 재시험했다. 원래 구문이나 설정이 제품에서 지원되는지는 별도 판정이 필요하다.
 
@@ -24,6 +24,7 @@
 | [BIM-006](#bim-006) · ET05·ET07 | ARRAY_SLICE 숫자 바인드와 KSUM 결과를 ARG_MAX에 전달할 때 **2037** | 위치 인자를 LONG, KSUM 결과를 DOUBLE로 명시적 변환 |
 | [BIM-008](#bim-008) · ET01 | READ(CSV) 결과를 TRANSACTION 테이블에 넣을 때 빈 문자열 처리 오류 **2233** | 상위 노드의 두 비해당 필드에만 하이픈 사용. 실제 계측값의 0과 NULL은 유지 |
 | [BIM-009](#bim-009) · P01 | JSH 프록시에서 UI 시작 경로가 중복돼 301 이후 404 발생 | 내부 경로 `/ui`와 `/ui/`를 모두 등록하고 Chromium으로 확인 |
+| [BIM-010](#bim-010) · ET07 | Neo HTTP에서 가변 길이 ARRAY 자체를 결과 열로 반환하면 **2848** | 배열 길이와 원소를 SQL에서 계산해 스칼라로 반환. 구조화 파일 읽기 오류와 별도로 재현 |
 
 ### 3. 원자료 확인 · 1건
 
@@ -101,6 +102,30 @@ SELECT COUNT(*) FROM r,ET_USAGE d WHERE r.tag=d.name AND r.i=5;
 **JSH 프록시 시작 경로**
 
 프록시를 거쳐 `/web/services/bems/ui/`를 열었을 때 경로가 `ui/ui/`로 바뀌어 404가 발생했다. JSH에 내부 경로 `/ui`와 `/ui/`를 모두 등록하고 같은 HTML을 반환한다. 배포 후 Chromium에서 프록시로 3D·차트·다운로드를 확인했다.
+
+## BIM-010
+
+**Neo HTTP의 가변 길이 ARRAY 결과 반환**
+
+2026-12-16에 같은 Linux 빌드의 [데모 HTTP 클라이언트](../loader/neo.py)로 `POST /db/query`를 실행했다. 아래 문장은 각각 한 요청으로 실행한다. 파일을 열거나 값을 바인드하지 않아도 두 번째 문장에서 오류가 발생한다.
+
+```sql
+SELECT [1,2,3];
+SELECT ARRAY_SLICE([1,2,3],0,2);
+SELECT ARRAY_LENGTH(ARRAY_SLICE([1,2,3],0,2)),
+       ARRAY_AT(ARRAY_SLICE([1,2,3],0,2),0),
+       ARRAY_AT(ARRAY_SLICE([1,2,3],0,2),1);
+```
+
+| 조회 조건 | 관측 결과 |
+|---|---|
+| 배열 리터럴을 직접 반환 | `[1,2,3]` |
+| 슬라이스를 직접 반환 | `MACHCLI-ERR-2848` · `client must support variable-length ARRAY values` |
+| 같은 슬라이스의 길이와 원소를 각각 반환 | 길이 2, 원소 1과 2 |
+| `ET_ANNUAL`의 `curve_id=52016`에서 `curve` 또는 `ARRAY_SLICE(curve,0,2)` 반환 | `MACHCLI-ERR-2848` · `client must support variable-length ARRAY metadata above 1024 elements` |
+| 위 두 칸의 길이와 원소를 각각 반환 | 길이 2, 원소 71.0001과 71.5 |
+
+[BIM-005](#bim-005)는 구조화 파일을 읽을 때 `projection value is missing`이 발생한다. 이 항목은 SQL에서 슬라이스를 계산한 뒤 결과 열로 배열을 전달할 때 재현된다. [BIM-006](#bim-006)의 인자 타입을 LONG으로 지정해도 직접 반환 제한은 남는다. [Energy Tree 서비스](../jsh/energy_tree.js)는 `ARRAY_LENGTH`, `ARRAY_VALID_MASK`, `ARRAY_AT`을 사용해 길이, 마스크, 개별 측정값을 반환한다. 지원 여부는 이 빌드의 HTTP 조회 경로에서만 확인했다.
 
 ## BIM-002
 
