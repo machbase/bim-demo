@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import time
 from pathlib import Path
 
 import requests
@@ -53,3 +55,41 @@ def embed(texts):
     vectors = r.json()["embeddings"]
     assert len(vectors) == len(texts) and all(len(v) == 1024 for v in vectors)
     return [json.dumps(v, separators=(",", ":")) for v in vectors]
+
+
+def finish_batch(table, expected):
+    """The HTTP appender can acknowledge rows before a SELECT can see them."""
+    if table == "BEMS_DATA":
+        sql = "SELECT COUNT(*) FROM BEMS_DATA WHERE time<TO_DATE('2026-12-16 12:00:00')"
+    elif table == "ET_USAGE":
+        sql = "SELECT COUNT(*) FROM ET_USAGE"
+    else:
+        raise ValueError(table)
+    deadline = time.monotonic() + 120
+    while True:
+        count = query(sql)[0][0]
+        if count == expected:
+            break
+        if count > expected or time.monotonic() >= deadline:
+            raise RuntimeError(f"{table}: expected {expected} batch rows, got {count}")
+        time.sleep(1)
+    print(table, count, "batch rows")
+    sync_rollups(table)
+
+
+def sync_rollups(table):
+    """Drain only this demo table, in source order, after the batch is visible."""
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]*", table):
+        raise ValueError(table)
+    sql = (root / "sql/templates/rollup_gap.sql").read_text()
+    names = [f"_{table}_ROLLUP_{unit}" for unit in ("SEC", "MIN", "HOUR")]
+    before = query(sql, [table])
+    if [row[0] for row in before] != names:
+        raise RuntimeError(f"Unexpected {table} rollup hierarchy: {before}")
+    if any(row[4] for row in before):
+        for name in names:
+            query(f"EXEC ROLLUP_FORCE({name})")
+    after = query(sql, [table])
+    if [row[0] for row in after] != names or any(row[4] for row in after):
+        raise RuntimeError(f"Rollup not caught up: {after}")
+    print("ROLLUP", table, "SEC/MIN/HOUR gaps", [r[4] for r in before], "-> 0/0/0")

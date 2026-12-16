@@ -2,7 +2,7 @@
 
 import re, time, uuid, math
 from contextlib import contextmanager
-from loader.neo import query, root, data
+from loader.neo import query, root, data, sync_rollups
 from checks.clinic import call, close
 
 prefix = "QA" + uuid.uuid4().hex[:7].upper()
@@ -22,7 +22,9 @@ def table(name, ddl):
     try:
         yield
     finally:
-        query("drop table " + name)
+        query(
+            "drop table " + name + (" cascade" if "with rollup" in ddl.lower() else "")
+        )
 
 
 def template(key):
@@ -115,7 +117,7 @@ def sample():
     T = prefix + "T"
     with table(
         T,
-        "create tag table @ (name varchar(50) primary key,time datetime basetime,value double summarized)",
+        "create tag table @ (name varchar(50) primary key,time datetime basetime,value double summarized) with rollup",
     ):
         for tag, items in [
             ("A", [(0, 10), (3, 16), (7, 24), (8, 9)]),
@@ -131,6 +133,12 @@ def sample():
                 f"insert into {T} values('P',to_date('2017-01-01 00:{i:02}:00'),4.0/60.0)"
             )
         close(query(f"select sum(value) from {T} where name='P'")[0][0], 1)
+        sync_rollups(T)
+        hourly = query(
+            f"select rollup('hour',1,time) as tm,count(value),sum(value) from {T} where name='P' group by tm"
+        )
+        assert len(hourly) == 1 and hourly[0][1] == 15, hourly
+        close(hourly[0][2], 1)
         for policy in ["NULL", "0", "LINEAR MAX GAP 3h"]:
             t0 = "to_date('2017-01-01 00:00:00')"
             t1 = "to_date('2017-01-01 08:00:00')"

@@ -1,10 +1,10 @@
 """Convert BDG2 local calendar labels to a fixed clock and preserve missing values."""
 
-import csv, json, zipfile, time
+import csv, json, zipfile
 import pandas as pd
 import numpy as np
 from tree_validation import verify_tree
-from neo import query, data, src, script, write
+from neo import finish_batch, query, data, src, script, write
 
 
 def convert():
@@ -132,8 +132,7 @@ def load():
                 assert counts[name] == len(rows)
             else:
                 write("ET_USAGE", body)
-    time.sleep(10)
-    print("ET_USAGE", query("select count(*) from ET_USAGE"))
+    finish_batch("ET_USAGE", sum(np.isfinite(v).sum() for v in curves.values()))
 
 
 if __name__ == "__main__":

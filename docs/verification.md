@@ -41,7 +41,7 @@
 
 - B 결합 SQL의 계획에는 RECURSIVE CTE RESULT, NESTED LOOP JOIN, TAG READ (MIN), VOLATILE FULL SCAN이 나타났다. 실제 실행은 약 3 ms에 오류 2362로 종료했다. 분리 조회의 TAG 계획은 이름 조건과 VOLATILE INDEX SCAN을 사용했다. API 전체 약 203 ms, 별도 요청 trace에서 구역 조회 6 ms·TAG 집계 102 ms였다.
 - 야간 판정의 공간 조회 36 ms, 시간 집계 291 ms와 19 ms를 관측했다. D의 예시 질문에서 Qwen 612 ms, 두 층 임베딩 110·113 ms, 하이브리드 검색 16·15 ms였다.
-- 시간 ROLLUP은 121태그만 반환했다. 누락 시 10분 ROLLUP을 병합한 결과를 원본과 비교했다. [BIM-004](test-issues.md#bim-004)에 결과가 있다.
+- 초기 시간 집계는 처리 차이 2,836,081이 남은 상태에서 조회했다. SEC → MIN → HOUR 순서로 ROLLUP_FORCE를 실행해 각 처리 차이가 0인 것을 확인했다. 187개 태그의 시간 버킷 4,488개와 10분 버킷 26,928개가 직접 조회에서 원본과 일치해 [BIM-004](test-issues.md#bim-004)를 시험 절차 문제로 종결했다.
 
 ## Energy Tree
 

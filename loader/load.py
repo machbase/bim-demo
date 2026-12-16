@@ -3,9 +3,8 @@
 import csv
 import json
 import sys
-import time
 import numpy as np
-from neo import data, embed, query, script, write
+from neo import data, embed, finish_batch, query, script, write
 from prepare_b59 import CLOCK
 
 
@@ -101,8 +100,7 @@ def usage(graph):
             f"{key},{clock+j*60000},{v:.12g},{meta}\n" for j, v in enumerate(series)
         )
         write("BEMS_DATA", body)
-    time.sleep(10)
-    print(query("select count(*) from BEMS_DATA"))
+    finish_batch("BEMS_DATA", sum(len(raw[key]) for key in raw.files))
 
 
 if __name__ == "__main__":

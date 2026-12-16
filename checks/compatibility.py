@@ -1,11 +1,43 @@
 """Compare the reference join with the supported split path on this snapshot."""
 
 from checks.sql import template, time, query, call, close
-from loader.neo import data, root
+from loader.neo import data, root, sync_rollups
 import numpy as np
 
 
+def check_buckets(raw):
+    # Verify the engine directly. The UI can also merge 10-minute buckets.
+    start = 1797303600000000000  # 2026-12-15 12:00 KST
+    for unit, minutes in [("'hour',1", 60), ("'min',10", 10)]:
+        rows = query(
+            f"""SELECT name,ROLLUP({unit},time) AS tm,COUNT(value),SUM(value),MAX(value)
+            FROM BEMS_DATA WHERE time>=TO_DATE('2026-12-15 12:00:00')
+            AND time<TO_DATE('2026-12-16 12:00:00') GROUP BY name,tm"""
+        )
+        buckets = {
+            (name, tm): (count, total, peak) for name, tm, count, total, peak in rows
+        }
+        assert len(rows) == len(buckets) == 187 * (1440 // minutes)
+        for tag in raw.files:
+            ref = raw[tag][-1440:].reshape(-1, minutes)
+            actual = np.array(
+                [
+                    buckets[tag, start + i * minutes * 60_000_000_000]
+                    for i in range(len(ref))
+                ]
+            )
+            assert (actual[:, 0] == minutes).all(), tag
+            np.testing.assert_allclose(
+                actual[:, 1], ref.sum(axis=1), atol=1e-6, rtol=1e-6, err_msg=tag
+            )
+            np.testing.assert_allclose(
+                actual[:, 2], ref.max(axis=1), atol=1e-6, rtol=1e-6, err_msg=tag
+            )
+        print(unit, len(raw.files), "tags", len(rows), "buckets checked")
+
+
 def check():
+    sync_rollups("BEMS_DATA")
     for key, args in [
         (
             "impact_join",
@@ -39,11 +71,7 @@ def check():
         np.testing.assert_allclose(
             [p[1] for p in zone["points"]], values, rtol=1e-6, atol=1e-6
         )
-    for unit in ["'hour',1", "'min',10"]:
-        rows = query(
-            f"select name,rollup({unit},time) as tm,count(value) from bems_data where time>=to_date('2026-12-15 12:00:00') and time<to_date('2026-12-16 12:00:00') group by name,tm"
-        )
-        print(unit, len(set(a for a, b, c in rows)), len(rows))
+    check_buckets(raw)
     for floor in ["3eM8WbY_59RR5TDWs3wwJP", "3eM8WbY_59RR5TDWs3wwJN"]:
         for s in call("space/" + floor)["series"]:
             assert len(s["points"]) == 24
