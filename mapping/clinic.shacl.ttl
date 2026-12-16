@@ -1,0 +1,10 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix bot: <https://w3id.org/bot#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+<urn:rooms> a sh:NodeShape ; sh:targetClass bot:Space ;
+ sh:property [ sh:path [sh:inversePath bot:hasSpace]; sh:class bot:Storey; sh:minCount 1; sh:maxCount 1 ] .
+<urn:zones> a sh:NodeShape ; sh:targetClass brick:HVAC_Zone ;
+ sh:property [ sh:path brick:hasPart; sh:class bot:Space; sh:minCount 1 ] .
+<urn:points> a sh:NodeShape ; sh:targetObjectsOf brick:hasPoint ;
+ sh:property [ sh:path (ref:hasExternalReference ref:hasTimeseriesId); sh:minCount 1; sh:maxCount 1 ] .

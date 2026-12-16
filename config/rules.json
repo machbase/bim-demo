@@ -1,0 +1,6 @@
+{
+  "minLitresPerHour": 20,
+  "electricRatio": 2,
+  "temperatureDelta": 3,
+  "nightHours": 8
+}

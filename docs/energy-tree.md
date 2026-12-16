@@ -16,7 +16,7 @@
 
 [Building Data Genome 2 v1.0](https://zenodo.org/records/3887306)은 1,636개 건물, 3,053개 계량기의 2016~2017년 시간 자료다. 시연에는 Zenodo의 CC BY 4.0 배포본을 기준으로 사용하고 화면과 내보내기 설명에 Miller 외, [원 논문](https://doi.org/10.1038/s41597-020-00712-x), 데이터 DOI `10.5281/zenodo.3887306`, 라이선스와 가공 내용을 표시한다. [GitHub 기본 브랜치의 LICENSE](https://github.com/buds-lab/building-data-genome-project-2/blob/9b97ccbe90096aff42ed4fd6493bf7ae692d7118/LICENSE)는 ShareAlike로 표기되어 있으므로 출처를 혼용하지 않는다.
 
-기본 사이트는 현지 시간대가 같은 Bobcat과 Fox다. [v1.0 메타데이터](https://github.com/buds-lab/building-data-genome-project-2/blob/3d0cbaf7ba281029ce04887503ab56f3c8344575/data/metadata/metadata.csv)에서 건물 수와 계량 종류별 `Yes` 개수를 대조했다. 실제 적재 전에는 배포본의 메타데이터와 시계열 파일 헤더로 다시 대조한다.
+기본 사이트는 현지 시간대가 같은 Bobcat과 Fox다. [v1.0 메타데이터](https://github.com/buds-lab/building-data-genome-project-2/blob/3d0cbaf7ba281029ce04887503ab56f3c8344575/data/metadata/metadata.csv)에서 건물 수와 계량 종류별 `Yes` 개수를 대조했다. 배포본의 메타데이터와 cleaned 시계열 파일 헤더를 대조했다.
 
 | 사이트 | 건물 | 용도 | 전력 | 가스 | 수도 | 냉수 | 온수 | 태양광 | 계량기 합계 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -26,20 +26,20 @@
 
 예상 연간 행 수는 422 × 2 = 844개다. 유효값이 없는 해에도 전체 길이의 NULL 원소 배열을 둔다. 두 해 총 7,403,568개 시간 위치 중 실제 관측이 있는 위치만 TAG에 적재한다.
 
-**시간축 규약.** [원자료의 시각](https://pmc.ncbi.nlm.nih.gov/articles/PMC7591488/)은 사이트 현지 시각이다. 원본의 월·일·시를 유지하는 비교용 달력 축을 만든다. 1월 1일 00시를 0번으로 하고 하루를 24칸으로 배치한다. DB에서 이 비교 축은 UTC 세션의 같은 연·월·일·시로 인코딩한다. UI에는 ‘사이트 현지 시각 기준’과 원래 `timezone`을 표시한다. API도 이 축을 사용하며 Clinic의 KST 변환을 적용하지 않는다. 실제 UTC 동시 관측으로 해석하지 않는다.
+**시간축 규약.** [원자료의 시각](https://pmc.ncbi.nlm.nih.gov/articles/PMC7591488/)은 사이트 현지 시각이다. 원본의 월·일·시를 유지하는 비교용 달력 축을 만든다. 1월 1일 00시를 0번으로 하고 하루를 24칸으로 배치한다. 원본 두 사이트의 시간대는 US/Mountain이다. 공통 Neo 세션에서 같은 연·월·일·시가 나오도록 KST 고정 오프셋에 달력 숫자를 넣는다. UI에는 ‘사이트 현지 시각 기준’과 원래 `timezone`을 표시한다. API도 이 축을 사용하며 Clinic의 KST 변환을 적용하지 않는다. 실제 UTC 동시 관측으로 해석하지 않는다.
 
 원본 시간 위치가 없으면 결측을 유지한다. 같은 계량기·시간의 중복은 입력 행과 함께 보고하고 해결 전까지 공개하지 않는다. 2016년은 8,784칸, 2017년은 8,760칸이다. 연도 간 비교는 월·일·시로 맞추고 2월 29일에 평년 쪽은 ‘해당 날짜 없음’으로 표시한다. 3월 이후를 같은 배열 인덱스로 직접 대응시키지 않는다.
 
 ## 3. 구현 단계
 
-| 순서 | 구현할 파일 | 결과와 확인 기준 |
+| 순서 | 구현 파일 | 결과와 확인 기준 |
 |---|---|---|
-| 1 | `loader/energy_tree.py` | 메타데이터의 `site_id`, `primaryspaceusage`, `building_id`와 `data/meters/raw/*.csv`의 열 이름을 대조한다. 원본 해시, 사이트, 종류별 단위와 시간축 규약을 기록한다. |
-| 2 | `loader/energy_tree.py` | Python으로 시각 × 건물 표를 읽고 `meter_id,slot_time,reading`의 긴 CSV로 변환한다. `(building_id, meter_kind)`에 고유 계량기 ID를 부여한다. 빈 칸은 건너뛰고 0은 보존한다. |
-| 3 | `sql/energy_tree/schema.sql`, `load.sql` | TRANSACTION에 계층과 연간 곡선, TAG에 관측값을 적재한다. `READ(CSV)` 행 수·합계를 Python과 대조한다. |
-| 4 | `loader/annual.py` | 연도별 NPY와 NPZ를 만든다. 두 형식을 각각 읽어 비교하고 한쪽만 본 테이블에 적재한다. 같은 계량기·연도의 중복을 차단한다. |
-| 5 | `sql/energy_tree/queries.sql`, `jsh/energy_tree.js` | 재귀 범위, 원본 합계, FILL 비교, 연간 슬라이스, 파일 내보내기를 등록한다. 함수 인자 바인드의 최초 실행과 재실행 결과를 비교한다. |
-| 6 | `web/energy_tree.js`, `checks/energy_tree/` | 클릭 연동, 연도 비교, SQL 보기, 파일 재조회와 아래 ET01~ET09를 검증한다. 실패와 실행 차단은 [시험 이슈 목록](test-issues.md)에 연결한다. |
+| 1 | `loader/annual.py` | 메타데이터의 `site_id`, `primaryspaceusage`, `building_id`와 `data/meters/cleaned/*.csv`의 열 이름을 대조한다. 원본 해시, 사이트, 종류별 단위와 시간축 규약을 기록한다. |
+| 2 | `loader/annual.py` | Python으로 시각 × 건물 표를 읽고 `meter_id,slot_time,reading`의 긴 CSV로 변환한다. `(building_id, meter_kind)`에 고유 계량기 ID를 부여한다. 빈 칸은 건너뛰고 0은 보존한다. |
+| 3 | `sql/energy_tree/schema.sql`, `loader/annual.py` | TRANSACTION에 계층과 연간 곡선, TAG에 관측값을 적재한다. `READ(CSV)` 행 수·합계를 Python과 대조한다. |
+| 4 | `loader/annual.py` | 연도별 NPY와 NPZ를 만든다. 두 형식을 Python에서 대조한 뒤 NPY를 JSONL로 변환하여 적재한다. 같은 계량기·연도의 중복을 차단한다. |
+| 5 | `sql/templates/meters.sql`, `jsh/energy_tree.js` | 재귀 범위, 원본 합계, FILL 비교, 연간 슬라이스, 파일 내보내기를 등록한다. 함수 인자 바인드의 최초 실행과 재실행 결과를 비교한다. |
+| 6 | `web/app.js`, `checks/energy.py` | 클릭 연동, 연도 비교, SQL 보기, 파일 재조회와 아래 ET01~ET09를 검증한다. 실패와 실행 차단은 [시험 이슈 목록](test-issues.md)에 연결한다. |
 
 ## 4. 저장 구조와 핵심 SQL
 
@@ -65,15 +65,16 @@ CREATE TRANSACTION TABLE ET_AXIS (yr INTEGER, slot_no INTEGER);
 `ET_NODE`는 ROOT, SITE, USE, BUILDING, METER 순서다. 용도 키는 `(site_id, primaryspaceusage)`로 구성하고 누락된 용도는 해당 사이트의 ‘미분류’에 넣는다. 계량기 말단만 `meter_kind`와 `tag_name`을 갖는다. `meter_id`는 말단의 `node_id`와 같고 태그 이름은 `BDG2.M<id>`로 만든다. 적재기가 부모 누락, 잘못된 단계, 순환, 중복 태그 및 중복 `(meter_id, yr)`를 거부한다. `ET_AXIS`에는 해마다 0부터 연말까지 시간 번호를 한 번씩 생성한다.
 
 ```sql
-SELECT meter_id, COUNT(*) AS samples, KSUM(reading) AS observed
-FROM READ('{IN}/hourly.csv', 'format=csv', 'header=true',
-          'type.meter_id=LONG', 'type.reading=DOUBLE')
-GROUP BY meter_id;
+SELECT c1 AS tag_name, COUNT(*) AS samples, KSUM(c3) AS observed
+FROM READ('{IN}/usage.csv', 'format=csv', 'header=false')
+GROUP BY c1;
 ```
 
-시간 열은 생성 단계에서 고정한 형식으로 파싱한다. 계량기 ID를 등록된 태그로 치환해 기존 HTTP 배치 적재기를 사용한다. 태그의 분 단위 환산은 하지 않는다.
+긴 CSV 열 순서는 태그명, Unix 밀리초, 원자료 값이다. 같은 CSV 행을 HTTP로 일괄 적재한다. 태그의 분 단위 환산은 하지 않는다.
 
 ### 4.2 클릭한 노드 아래 모든 계량기의 관측 합계
+
+아래 결합 SQL은 [호환성 시험용](../sql/templates/tree.sql)이다. 지정 빌드에서 오류 2362가 발생해 [재귀 계량기 조회](../sql/templates/meters.sql)와 [TAG 집계](../jsh/energy_tree.js)를 나눴다. 동일 요청의 trace에서 두 SQL을 모두 확인할 수 있다.
 
 ```sql
 WITH RECURSIVE subtree(node_id, depth) AS (
@@ -133,6 +134,8 @@ FROM (
 
 ### 4.4 연간 곡선 파일과 ARRAY
 
+아래 구조화 파일의 직접 투영은 오류 2848 재현용이다. [실제 적재기](../loader/annual.py)는 두 형식의 ID·원소를 확인한 뒤 JSONL의 null을 보존해 READ로 적재한다. 4.6절의 시간별 열로 펼친 NPY·NPZ는 두 형식 모두 Neo에서 직접 읽고 쓴다.
+
 Python에서 연도별로 구조화 레코드를 만든다. 각 레코드에 계량기 ID와 1차원 수치 배열을 넣는다. 단순한 2차원 행렬은 열로 펼쳐질 수 있다. 아래 `grid`는 한 해의 계량기 × 달력 시각 배열이며 결측은 NaN, 실제 0은 0이다. 무한값은 변환 오류로 처리한다.
 
 ```python
@@ -172,7 +175,7 @@ FROM ET_ANNUAL
 WHERE meter_id = ? AND yr = ?;
 ```
 
-두 번의 `ARRAY_SLICE`에 같은 `(start, count, stride)`를 순서대로 바인드한다. 0부터 시작하고 두 번째 수는 선택할 원소 개수다. 동일 prepared statement로 `(0,168,1)`과 `(0,7,24)`를 연이어 실행한다. 다음으로 연도와 마지막 원소 위치를 바꿔 이전 행의 길이·마스크가 남지 않는지 본다. 리터럴 SQL을 대조군으로 두고 바인드가 거부되면 오류를 기록한다.
+배포 코드에서는 각 위치 인자에 `CAST(? AS LONG)`을 적용한다. 두 번의 `ARRAY_SLICE`에 같은 `(start, count, stride)`를 순서대로 바인드한다. 0부터 시작하고 두 번째 수는 선택할 원소 개수다. 동일 prepared statement로 `(0,168,1)`과 `(0,7,24)`를 연이어 실행한다. 다음으로 연도와 마지막 원소 위치를 바꿔 이전 행의 길이·마스크가 남지 않는지 본다. 리터럴 SQL을 대조군으로 두고 바인드가 거부되면 오류를 기록한다.
 
 실제 차트 값은 `ARRAY_AT(curve, ?)`로 표본을 확인하고, 여러 시각은 아래 4.6의 SELECT로 요청 범위만 가져온다. 전체 ARRAY의 직접 전송을 가정하지 않는다. 마스크는 하위 비트부터 읽으며 바이트 수는 2016년 1,098, 2017년 1,095다. DB 결과와 클라이언트 수신 길이를 각각 대조한다.
 
@@ -244,9 +247,9 @@ FROM READ('{OUT}/m11_2016.npz', 'format=npz',
 | ET08 | NPY·NPZ 입력과 COPY 출력 왕복 | 원소의 위치·값·NULL, 파일별 행 수와 유효 건수가 일치한다. NPZ 멤버 이름 오류와 동일 경로 재출력도 확인한다. |
 | ET09 | 상위·하위 노드 연속 클릭, 연도 전환 | 마지막 경로와 합계·차트가 일치한다. 미관측을 0으로 표시하거나 이전 연도의 마지막 원소가 남으면 실패다. |
 
-### 설계 단계 확인 결과
+### Linux 검증 결과
 
-2026-12-16에 v1.0 메타데이터로 2절의 건물과 계량기 수를 대조했다. Python 3.11과 NumPy 2.4.6에서 4.4절의 예제로 두 계량기의 합성 곡선을 생성했다. 한 행에는 실측 0과 결측 한 칸을, 다른 행에는 전체 결측을 넣었다. NPY와 NPZ를 다시 읽어 두 해의 ID, 8,784개·8,760개 원소, 값과 결측 위치가 모두 일치했다. 원본 시계열 전체 적재, Neo의 READ·COPY 및 SQL, 화면과 영상은 아직 검증하지 않았다.
+[실측 보고서](verification.md)를 참고한다. 173개 건물의 422개 계량기에서 실측 6,942,045건과 연간 844행을 적재했다. [시험 이슈](test-issues.md)에 직접 조인과 구조화 배열 투영 제약을 기록했다. 브라우저 검증은 완료했고 90초 영상은 구성안으로 남겨 두었다.
 
 ## 8. 지정 매뉴얼
 

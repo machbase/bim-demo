@@ -1,0 +1,3 @@
+# Local Neo database, access token, downloaded datasets and model weights
+/.cache/
+__pycache__/

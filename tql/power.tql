@@ -1,0 +1,11 @@
+SQL("select to_char(tm,'HH24:MI'),kwh from (select rollup('hour',1,time) as tm,sum(value) as kwh from bems_data where name='CLINIC.F1.1A03.ELEC' and time>=to_date('2026-12-15 12:00:00') and time<to_date('2026-12-16 12:00:00') group by tm order by tm) hourly")
+CHART(
+    size("100%", "340px"),
+    chartOption({
+        title:{text:"1층 사무실 · 전력량 (kWh)"},
+        tooltip:{trigger:"axis"},
+        xAxis:{type:"category",data:column(0)},
+        yAxis:{type:"value"},
+        series:[{type:"bar",data:column(1),color:"#008b78"}]
+    })
+)

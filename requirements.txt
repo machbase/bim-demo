@@ -1,0 +1,9 @@
+ifcopenshell==0.8.5
+numpy==2.4.6
+paho-mqtt==2.2.0
+pandas==2.3.3
+playwright==1.66.0
+pyshacl==0.40.2
+rdflib==7.6.0
+requests==2.34.2
+shapely==2.2.0

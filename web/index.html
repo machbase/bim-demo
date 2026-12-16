@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clinic · Machbase BEMS</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="/web/echarts/echarts.min.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <strong class="brand"
+          ><svg
+            width="30"
+            height="32"
+            viewBox="0 0 30 32"
+            fill="none"
+            stroke="#5ae0c2"
+            stroke-width="2.4"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M2 10 15 3 28 10 15 17Z M2 16 15 23 28 16M2 22 15 29 28 22"
+            /></svg
+          >Machbase <span>BEMS</span></strong
+        >
+        <nav>
+          <button class="on" data-tab="clinic">공간 분석</button
+          ><button data-tab="energy">Energy Tree</button
+          ><button data-tab="dashboard">운영 대시보드</button>
+        </nav>
+        <button id="sql">〈 〉 SQL 보기</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="msg" role="status" hidden></div>
+      <section id="clinic">
+        <div class="heading row">
+          <div>
+            <small>MEDICAL &amp; DENTAL CLINIC</small>
+            <h1>클리닉 에너지 현황</h1>
+          </div>
+          <form class="row" id="ask">
+            <b>✦</b
+            ><input
+              id="question"
+              aria-label="자연어 질문"
+              list="examples"
+              placeholder="1층과 2층 중 면적당 전력이 가장 높은 공간은?"
+              autocomplete="off"
+            /><datalist id="examples">
+              <option>1층과 2층 중 면적당 전력이 가장 높은 공간은?</option>
+              <option>탕비실 수도 사용량</option>
+              <option>AHU-02 영향 범위</option>
+              <option>야간 누수 및 과소비</option></datalist
+            ><button class="primary">질문하기 ↗</button>
+          </form>
+        </div>
+        <div id="answer" hidden></div>
+        <div class="alerts" id="alarms"></div>
+        <div class="grid">
+          <article class="model">
+            <div class="row">
+              <h2>3D 공간 탐색</h2>
+              <div id="floor" class="switch">
+                <button data-f="F1">1층</button
+                ><button data-f="F2" class="on">2층</button
+                ><button data-f="RF">옥상</button>
+              </div>
+            </div>
+            <div id="scene">
+              <span id="tip" hidden></span>
+              <div class="tools">
+                <button id="plus" title="확대">+</button
+                ><button id="minus" title="축소">−</button
+                ><button id="reset" title="시점 초기화">⟲</button>
+              </div>
+              <div class="legend">
+                <i></i> 선택 <i></i>공조 영향 <i></i>이상
+              </div>
+            </div>
+            <div class="row controls">
+              <select aria-label="공간 선택" id="room"></select
+              ><button id="ahu">AHU-02 공급 범위 ↗</button>
+            </div>
+          </article>
+          <article class="topology">
+            <div class="row">
+              <h2>공간 · 설비 관계</h2>
+              <span id="edges"></span>
+            </div>
+            <div id="network"></div>
+            <div id="detail"></div>
+          </article>
+          <article class="history">
+            <div class="row">
+              <h2 id="title"></h2>
+              <button id="mode">● 고정 시각</button>
+            </div>
+            <div class="row">
+              <div id="metrics" class="switch"></div>
+              <span id="period"></span>
+            </div>
+            <div id="plot"></div>
+            <div id="tag"></div>
+          </article>
+        </div>
+        <footer>
+          <a
+            href="https://github.com/buildingSMART-Community/Community-Sample-Test-Files/tree/9246c02f479e39f928ce11545f89c9b53023a932"
+            >buildingSMART Clinic IFC</a
+          >
+          · CC BY 4.0 · BOT / Brick 변환 &nbsp; | &nbsp;
+          <a href="https://doi.org/10.5281/zenodo.5951008"
+            >Hong 외, Building 59</a
+          >
+          · CC0 · 계측 패턴을 재배분한 모의 데이터 · 수도 및 이상 합성 &nbsp; |
+          &nbsp; 2026.12.16 12:00 KST 기준
+        </footer>
+      </section>
+      <section id="energy" hidden>
+        <div class="heading row">
+          <div>
+            <small>BUILDING DATA GENOME 2</small>
+            <h1>건물 에너지 계층</h1>
+          </div>
+          <div class="row filters">
+            <select id="year">
+              <option>2017</option>
+              <option>2016</option></select
+            ><select id="kind">
+              <option value="electricity">전력</option>
+              <option value="water">수도</option>
+              <option value="gas">가스</option>
+              <option value="hotwater">온수</option>
+              <option value="chilledwater">냉수</option>
+              <option value="solar">태양광</option>
+            </select>
+            <select id="range">
+              <option value="168">첫 7일</option>
+              <option value="24">첫 24시간</option>
+              <option value="0">연간</option>
+            </select>
+            <select id="fill">
+              <option value="null">결측 유지</option>
+              <option value="zero">0 대입</option>
+              <option value="linear">선형 보간 · 3h</option>
+            </select>
+          </div>
+        </div>
+        <div class="energygrid">
+          <article>
+            <h2>계량기 탐색</h2>
+            <div id="path"></div>
+            <div id="tree"></div>
+          </article>
+          <article>
+            <small id="scope"></small>
+            <h1 id="total"></h1>
+            <div id="info"></div>
+            <div id="trend"></div>
+            <hr />
+            <div class="row">
+              <h2>연간 부하 곡선 비교</h2>
+              <div>
+                <button data-export="npy">NPY ↓</button>
+                <button data-export="npz">NPZ ↓</button>
+              </div>
+            </div>
+            <div class="row filters">
+              <select id="left"></select
+              ><select id="right"></select
+              ><span id="download"></span>
+            </div>
+            <div id="curve"></div>
+            <div id="curveinfo"></div>
+          </article>
+        </div>
+        <footer>
+          사이트 현지 시각 · US/Mountain · Miller 외,
+          <a href="https://doi.org/10.5281/zenodo.3887306">BDG2 v1.0</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> ·
+          Bobcat과 Fox의 시간별 자료를 계층별 집계 및 연간 배열로 변환
+        </footer>
+      </section>
+      <section id="dashboard" hidden>
+        <div class="heading">
+          <small>NEO TQL &nbsp; / &nbsp; SQL → CHART</small>
+          <h1>야간 운영 대시보드</h1>
+          2026.12.15 12:00 – 12.16 12:00 KST · 배포 시점 집계
+        </div>
+        <div class="panels">
+          <article>
+            <iframe
+              title="전력"
+              src="about:blank"
+              data-src="power.html"
+            ></iframe>
+          </article>
+          <article>
+            <iframe
+              title="수도"
+              src="about:blank"
+              data-src="water.html"
+            ></iframe>
+          </article>
+        </div>
+      </section>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2>실행 SQL과 바인드</h2>
+        <button id="close">닫기 ×</button>
+      </div>
+      <pre></pre>
+    </dialog>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

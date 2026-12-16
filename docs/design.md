@@ -33,7 +33,7 @@
 | 배포 ZIP SHA-256 | `5afe236b2e15d23d51231371b714ff36125f7f2811173b7212ee634c5cb50834` |
 | 실행 파일 SHA-256 | `04d47a7dcaf23131c4cd8a08ecf1088e1f9e313b05023cee8f10657b8f724457` |
 
-기획안의 Machbase 8.9 기능 목록은 **검증 대상**이다. [해당 빌드의 엔진 지정 파일](https://github.com/machbase/neo-server/blob/d6ad4f2c377c2dadb3f4f25790f9b619baca96c7/magefiles/neo-engine-version.txt)은 `dev-9.0-rc1`이다. 서버 기동, SQL 실행, 브라우저 동작은 아직 확인하지 않았다.
+기획안의 Machbase 8.9 기능 목록은 **검증 대상**이다. [해당 빌드의 엔진 지정 파일](https://github.com/machbase/neo-server/blob/d6ad4f2c377c2dadb3f4f25790f9b619baca96c7/magefiles/neo-engine-version.txt)은 `dev-9.0-rc1`이다. 이 빌드에서 기동, 적재, API, Chromium 시험을 수행했다. [실측 결과](verification.md)와 [호환성 이슈](test-issues.md)에 적용한 대체 경로와 제약을 정리했다.
 
 ### 2.1 매뉴얼 적용 기준
 
@@ -62,7 +62,7 @@ Energy Tree에는 [추가 매뉴얼과 핵심 SQL](energy-tree.md)을 적용한�
 ```bash
 (
     set -eu
-    dest=.cache/bems/49454285161
+    dest=.cache/neo
     pkg=machbase-neo-v8.7.5-snapshot-linux-amd64
     mkdir -p "$dest"
     cd "$dest"
@@ -92,12 +92,12 @@ B59 CSV   → 단위·시각 변환 → 매핑·이상 주입 ──────
 - **Neo**는 전용 데이터 디렉터리와 파일 루트, 사용 중이지 않은 포트로 시작한다. 기존 DBMS와 DB·포트를 공유하지 않는다. 초기 시연은 로컬 접속으로 제한한다.
 - **JSH 서비스 하나**가 정적 화면과 모든 연동 API를 제공한다. 시작할 때 루프백 HTTP 리스너를 연 뒤 `/ui/`, `/api/` 두 경로를 등록한다. 두 경로 모두 `stripPrefix=/web/services/bems`를 적용해 내부 라우터까지 `/api/space/…` 형태가 유지되게 한다. 종료 시 등록을 해제하고 재시작 시 재등록한다. [Neo 서비스 프록시](https://docs.machbase.com/kr/neo/jsh/proxy/)와 [서비스 관리자](https://docs.machbase.com/kr/neo/jsh/services/)를 따른다.
 - **브라우저**는 UI 파일과 API 결과만 받는다. 정적 제공 범위는 배포용 UI 폴더로 제한한다. DB와 모델 접속 설정은 서비스 환경에 둔다. 쿼리 실행은 [JSH machcli](https://docs.machbase.com/neo/jsh/modules/machcli/)가 맡는다.
-- **TQL**은 단일 태그 추이와 운영 대시보드의 층별 전력량·야간 최소 유량에 사용한다. 이상 건수는 JSH 판정 결과를 사용한다. 이벤트 저장을 도입한 뒤에는 대시보드에서도 이력을 조회한다.
+- **TQL**은 운영 대시보드의 1층 사무실 전력량과 2층 탕비실 수도 사용량을 배포 시점에 집계한다. 이상 건수는 JSH 판정 결과를 사용한다. 이벤트 저장을 도입한 뒤에는 대시보드에서도 이력을 조회한다.
 - **Ollama**는 로컬 HTTP로 호출한다. 노드와 질문 표현은 같은 버전의 bge-m3로 임베딩하고, 의도 분류와 선택적 문서 답변은 qwen 계열 모델에 맡긴다. 모델이 중단돼도 A~C를 시연할 수 있어야 한다.
 
-### 구현할 파일 배치
+### 구현 파일 배치
 
-`bim-demo/`는 저장소 이름이고 `bems`는 Neo 서비스 이름이다. 배포 시 JSH가 읽을 파일을 Neo의 `/work/bim-demo/`에 대응시킨다. 서비스 URL은 `/web/services/bems/`로 유지한다. README, 문서와 `sql/templates/space_points.sql` 설계 예제를 제외한 파일은 구현 예정이다.
+`bim-demo/`는 저장소 이름이고 `bems`는 Neo 서비스 이름이다. 배포 시 JSH가 읽을 파일을 Neo의 `/work/bim-demo/`에 대응시킨다. 서비스 URL은 `/web/services/bems/`로 유지한다. 브라우저 시작점은 `/web/services/bems/ui/`다. 대량 변환 파일은 `.cache/data/`에 생성한다.
 
 소스와 함께 관리하는 데이터는 재현용 소형 입력, 매핑 규칙과 기대 결과로 한정한다. 내려받은 Neo 패키지, 원본 IFC·B59, 대량 변환 결과, 실행 DB, 원본 로그와 인증 정보는 커밋에서 제외한다. 시험 근거로 필요한 내용은 민감 정보를 제거한 뒤 목록이나 재현 파일에 남긴다.
 
@@ -105,14 +105,14 @@ B59 CSV   → 단위·시각 변환 → 매핑·이상 주입 ──────
 bim-demo/
   README.md
   docs/      design.md, energy-tree.md, test-issues.md
-  sql/       01_ontology.sql, 02_tag.sql, probes/, templates/
-  loader/    extract_ifc.py, map_points.py, prepare_b59.py, load.py, simulate.py
-  mapping/   space_match.csv, point_list.csv, aliases.csv, manual_edges.csv
-  jsh/       service.js, query.js, rules.js, search.js
-  web/       index.html, app.js, viewer.js, graph.js, chart.js, style.css
-  tql/       space_trend.tql, floor_energy.tql, night_water.tql
-  config/    bems.example.json, rules.json
-  checks/    expected_spaces.csv, expected_points.csv, expected_rules.json, aliases.json
+  sql/       01_ontology.sql, 02_tag.sql, 03_search.sql, energy_tree/, templates/
+  loader/    extract_ifc.py, map_points.py, prepare_b59.py, load.py, simulate.py, annual.py, dashboard.py
+  mapping/   aliases.csv, clinic.shacl.ttl, ifc.sha256
+  jsh/       service.js, energy_tree.js, rules.js, search.js
+  web/       index.html, app.js, scene.js, style.css
+  tql/       power.tql, water.tql
+  config/    rules.json
+  checks/    run.sh, ifc.py, clinic.py, sql.py, browser.py, energy.py, aliases.json
 ```
 
 ## 4. BIM 변환과 계측점 연결
@@ -123,12 +123,12 @@ bim-demo/
 
 Clinic 건축 IFC의 IfcSpace에서 아래 실 번호와 원래 실 이름을 확인했다. 설비 연결과 4.2절의 수량은 변환 시 대조할 후보값이다. 원본 Mark와 한글 별칭은 별도로 보존한다.
 
-| 표시 이름 | 모델의 후보 코드 | 구현 시 확인할 연결 |
+| 표시 이름 | 모델 코드 | 확인한 연결 |
 |---|---|---|
 | 201호 사무실 | `2D18` | 2층, VAV-84, 전력 서브미터 |
-| 202호 사무실 | `2D19` READINESS NCOIC OFFICE | AHU-2 공급 경로와 전력 서브미터 확인 |
+| 202호 사무실 | `2D19` READINESS NCOIC OFFICE | AHU-2 → VAV-77, 전력 서브미터 |
 | 2층 탕비실 / Pantry_202 | `2C22` LOUNGE | VAV-109, 수도 계량기, 재실 센서 |
-| 2층 회의실 | `2D20` | VAV-78, 인접 실 `2D21`과 구역 공유 여부 |
+| 2층 회의실 | `2D20` | VAV-78, 인접 실 `2D21`과 구역 공유 |
 | 1층 사무실 | `1A03` | 전력 서브미터, 재실 센서, 직전 7개 야간 |
 | AHU-02 / 2층 공조기 | `AHU-2` | 급기 방향으로 도달하는 VAV·구역·실 전체 |
 
@@ -136,14 +136,14 @@ Clinic 건축 IFC의 IfcSpace에서 아래 실 번호와 원래 실 이름을 �
 
 ### 4.2 변환 순서와 오류 처리
 
-1. **공간** — IfcOpenShell로 건물·층·실의 GlobalId, 실 번호, 원래 이름, 단위, 면적, 형상을 추출한다. `IfcRelAggregates`에서 건물 → 층 → 실을 따라 `bot:hasStorey`와 `bot:hasSpace`를 생성한다. IRI는 건축 모델의 GUID 기준으로 한 번 발급한다. 예를 들어 실에는 `urn:clinic:space:<GlobalId>`를 사용한다. 면적은 `GSA BIM Area`를 우선하고 대체 속성을 쓰면 출처와 m² 환산식을 남긴다. 건축 269실과 HVAC 263실은 초기 대조값이다. 차이가 나면 층·파일별 누락 목록을 남긴다.
+1. **공간** — IfcOpenShell로 건물·층·실의 GlobalId, 실 번호, 원래 이름, 단위, 면적, 형상을 추출한다. `IfcRelAggregates`에서 건물 → 층 → 실을 따라 `bot:hasStorey`와 `bot:hasSpace`를 생성한다. IRI는 건축 모델의 GUID 기준으로 한 번 발급한다. 예를 들어 실에는 `urn:clinic:Space:<GlobalId>`를 사용한다. 면적은 `GSA BIM Area`를 우선하고 대체 속성을 쓰면 출처와 m² 환산식을 남긴다. 건축 269실과 HVAC 263실은 초기 대조값이다. 차이가 나면 층·파일별 누락 목록을 남긴다.
 2. **설비** — IFC2x3의 occurrence와 Type을 함께 보고 AHU·VAV·단말을 분류한다. 급기 출구부터 포트 방향을 따라 덕트·피팅을 건너뛰고 다음 장비를 잇는다. 환기·배기 경로는 제외한다. VAV별 급기 단말이 속한 실을 모아 구역을 만든다. 상류 AHU가 없는 VAV와 소속 실이 없는 단말을 보고한다.
-3. **모델 간 대응** — GUID 일치, 층과 정규화한 실 번호·이름, 동일 좌표계에서 중심점의 실 경계 포함 여부 순으로 확인한다. GUID가 전혀 겹치지 않아도 뒤 단계로 진행한다. 복수 후보·미대응은 `space_match.csv`에 근거와 함께 기록한다. 검토한 보완 관계만 `MANUAL`로 추가한다.
-4. **계측점** — `point_list.csv`의 열은 `point_id,parent_iri,brick_class,tag_name,unit,source_file,source_series,transform`이다. 합성 계량기·구역도 참조할 수 있도록 부모를 IRI로 연결한다. 부모 IRI에서 계측점으로 `brick:hasPoint`를 생성하고 시계열 ID를 `tag_name`에 보존한다. 별칭은 검수한 `aliases.csv`에서 가져온다.
+3. **모델 간 대응** — GUID 일치, 층과 정규화한 실 번호, 동일 좌표계에서 내부 대표점과 실 경계의 거리 순으로 확인한다. GUID가 전혀 겹치지 않아도 뒤 단계로 진행한다. 복수 후보·미대응은 `space_match.csv`에 근거와 함께 기록한다. 검토한 보완 관계만 `MANUAL`로 추가한다.
+4. **계측점** — `point_list.csv`의 열은 `point_id,parent_iri,brick_class,tag_name,unit,source_series`이다. 합성 계량기·구역도 참조할 수 있도록 부모를 IRI로 연결한다. 부모 IRI에서 계측점으로 `brick:hasPoint`를 생성하고 시계열 ID를 `tag_name`에 보존한다. 별칭은 검수한 `aliases.csv`에서 가져온다.
 5. **병합** — 건축 IRI에 매핑한 공간과 설비·계측점을 합쳐 `ontology_nodes.csv`와 `ontology_edges.csv`를 직접 만든다. IRI별 ID 매핑을 보관한다. 중복 태그, 존재하지 않는 관계 끝점, 시연 대상의 미확정 연결이 있으면 해당 데이터 세트의 배포를 중단한다.
 6. **화면 자료** — `space_layout.json`에 `ifc_guid, storey, outline, holes, centroid, elevation, height`를 동일한 지역 좌표계와 m 단위로 저장한다. 실 GUID와 노드를 일대일 대조한다. 층별 형상 누락 건수를 확인하고 누락된 실은 목록에서도 선택할 수 있게 한다.
 
-**표준 호환 확인.** 같은 IRI와 관계 CSV에서 rdflib로 TTL을 내보내고 계측점에 `ref:hasExternalReference → ref:hasTimeseriesId`를 복원한다. SHACL로 공간의 층 연결, 계측점의 단일 시계열 ID와 관계 끝점 타입을 검증한다. TTL을 다시 읽어 DB를 만드는 단계는 없다. IFCtoLBD와 Java는 BOT 추출 결과를 별도로 비교할 때만 사용한다.
+**표준 호환 확인.** 같은 IRI와 관계 CSV에서 rdflib로 TTL을 내보내고 계측점에 `ref:hasExternalReference → ref:hasTimeseriesId`를 복원한다. SHACL로 공간의 층 연결, 계측점의 단일 시계열 ID와 구역의 공간 연결을 검증한다. TTL을 다시 읽어 DB를 만드는 단계는 없다. IFCtoLBD와 Java는 BOT 추출 결과를 별도로 비교할 때만 사용한다.
 
 Duplex는 변환기 초기 시험에만 쓴다. OpenSmartHomeData 비교를 수행하면 별도 입력과 출력으로 격리한다. 원본 버전·해시, 도구 버전, 대응표 버전, 데이터 기준 시각과 난수 시드는 `dataset.json`에 모은다.
 
@@ -172,26 +172,26 @@ CREATE UNIQUE INDEX ONT_EDGE_TRIPLE ON ONT_EDGE(source_id, predicate, target_id)
 
 ## 5. 시계열 생성과 재현성
 
-[Building 59 데이터 설명표](https://zenodo.org/records/5951008/files/data_description_table_3year_clean_data.xlsx?download=1)의 `Missing rate_3 years` 시트에서 확인한 주기와 단위를 적용한다. 원본 CSV의 실제 헤더, 타임스탬프가 구간 시작인지 종료인지, 시간대와 결측은 적재 전에 대조한다.
+[Building 59 데이터 설명표](https://zenodo.org/records/5951008/files/data_description_table_3year_clean_data.xlsx?download=1)의 `Missing rate_3 years` 시트와 원본을 대조했다. 온도는 [BIM-002](test-issues.md#bim-002)의 해석을 적용한다. 원본 CSV의 실제 헤더, 타임스탬프가 구간 시작인지 종료인지, 시간대와 결측은 적재 전에 대조한다.
 
 | 출력 | 원본 예시 | 1분 간격으로 변환하는 방법 | 시간 집계 |
 |---|---|---|---|
 | ELEC | `ele.csv`의 `mels_S`, `hvac_N` 등, 15분 kW | 구간 평균이 P kW이면 15분 총량은 P×0.25 kWh다. 각 분에 P/60 kWh를 배분한다. | SUM, kWh |
 | WATER | 합성 유량 Q m³/h | 매분 Q/60 m³를 기록한다. | SUM, m³. 평균 유량은 사용량을 실제 경과 시간(h)으로 나눈다. |
-| TEMP | `zone_temp_interior.csv`의 `cerc_templogger_*`, 16개, 10분 °F | (°F−32)×5/9로 변환한 뒤 해당 10분 구간에 같은 값을 적용한다. 구역별 보정값은 변환표에 둔다. | AVG, °C |
+| TEMP | `zone_temp_interior.csv`의 `cerc_templogger_*`, 16개 중 15개, 10분 | 관측 범위를 근거로 °C로 가정해 해당 10분 구간에 같은 값을 적용한다. 구역별 보정값은 변환표에 둔다. | AVG, °C |
 | OCC | `occ.csv`의 `occ_third_south`, `occ_fourth_south`, 1분 인원수 | 실별 재배치 후 인원이 양수이면 1, 0명이면 0이다. 결측은 비워 둔다. | MAX, 0 또는 1 |
 
-**고정 시연.** `asOf = 2026-12-16 12:00 KST`로 정한다. 겨울 시연용 B59 원본은 버클리 현지 시각 `[2018-11-12 12:00, 2018-12-12 12:00)`을 우선 사용한다. 418주를 더해 요일·시각을 유지하고 `Asia/Seoul`을 적용하면 시연 구간은 `[2026-11-16 12:00, 2026-12-16 12:00)`이다. 원본의 일광절약시간 전환을 피하고, 직전 7개 기준 야간은 원본 12월 4일 22시부터 11일 06시 사이에만 둔다. 판정 야간은 원본 12월 11일 22시부터 12일 06시까지다. 추수감사절 주간은 이 기준에 들어가지 않는다. 적재 전 실제 컬럼별 결측과 시간대, 기간 충족 여부를 확인한다. 기준일을 변경할 때도 같은 계절·요일과 휴일 제외 조건을 다시 검사한다.
+**고정 시연.** `asOf = 2026-12-16 12:00 KST`로 정한다. 검증한 겨울 B59 구간은 버클리 현지 시각 `[2019-01-14 12:00, 2019-02-13 12:00)`이다. 현지 달력에서 409주 이동해 같은 요일과 시각을 보존하고 `Asia/Seoul`을 적용한다. 시연 구간은 `[2026-11-16 12:00, 2026-12-16 12:00)`이다. 원본 2월 5~11일 각각 22시부터 다음 날 06시까지 7개 야간을 기준으로 사용한다. 판정 야간은 2월 12일 22시부터 13일 06시까지다.
 
-30일·300태그 기준 최대 12,960,000행이다. A·D는 직전 24개 완전한 시간, B는 전날 13~18시, C는 전날 22시부터 D일 06시까지 조회한다. 1분 변환은 적재기에서 수행하고 ROLLUP은 더 큰 구간으로 묶을 때 사용한다. API는 오프셋이 있는 ISO 8601 시각을 받고 DB에는 UTC 기준으로 전달한다. 모든 구간은 시작을 포함하고 끝을 제외한다. 일 단위 집계는 KST 자정 경계를 UTC 전날 15시로 변환해 시간별 집계를 다시 묶는다.
+30일·187태그의 고정 데이터는 8,078,400행이다. A·D는 직전 24개 완전한 시간, B는 전날 13~18시, C는 전날 22시부터 D일 06시까지 조회한다. 1분 변환은 적재기에서 수행하고 ROLLUP은 더 큰 구간으로 묶을 때 사용한다. API는 기준 시각을 ISO 8601로 표시한다. SQL은 KST 세션의 TO_DATE로 경계를 만들고 적재는 Unix 밀리초를 사용한다. 모든 구간은 시작을 포함하고 끝을 제외한다. 일 단위 집계는 KST 자정 경계를 UTC 전날 15시로 변환해 시간별 집계를 다시 묶는다.
 
-**재실 분산.** `dataset.json`의 시드와 실 GUID로 원본 두 계열 중 하나와 실별 시각 오프셋(−30~+30분)을 결정해 매핑표에 기록한다. 연속된 원본의 양끝을 30분씩 더 읽어 자정에서도 시계열을 유지한다. 원본 결측은 0으로 채우지 않는다. 실별 시차를 적용한 뒤 C의 두 양성 사례에는 해당 야간 480분의 재실 0을 명시적으로 주입하고 합성 구간으로 표시한다.
+**재실 분산.** `dataset.json`의 시드와 실 코드로 원본 두 계열 중 하나와 실별 시각 오프셋(−30~+30분)을 결정해 매핑표에 기록한다. 연속된 원본의 양끝을 30분씩 더 읽어 자정에서도 시계열을 유지한다. 원본 결측은 0으로 채우지 않는다. 실별 시차를 적용한 뒤 C의 두 양성 사례에는 해당 야간 480분의 재실 0을 명시적으로 주입하고 합성 구간으로 표시한다.
 
-**전력 배분.** 층·공조기·실별 계량기를 분리한다. 실은 면적과 용도별 부하 계수를 곱해 가중치를 정하고 합이 1이 되도록 정규화한다. 면적만으로 배분하면 같은 층의 모든 실에서 면적당 전력량이 같아진다. 이상 주입 후에는 같은 계량 범위의 상위 전력량을 다시 계산한다. 합계에는 층 대표 계량기 또는 같은 범위의 하위 계량기 집합 중 한 쪽만 사용한다.
+**전력 배분.** 층·공조기·실별 계량기를 분리한다. 실은 면적과 실별 시연 계수(0.85~1.15)를 곱해 가중치를 정하고 합이 1이 되도록 정규화한다. 면적만으로 배분하면 같은 층의 모든 실에서 면적당 전력량이 같아진다. 이상 주입 후에는 같은 계량 범위의 상위 전력량을 다시 계산한다. 합계에는 층 대표 계량기 또는 같은 범위의 하위 계량기 집합 중 한 쪽만 사용한다.
 
 **적재와 재시작.** 새 데모 데이터 디렉터리에 스키마 → 관계·계측점 → TAG 메타데이터 → HTTP `/db/write/BEMS_DATA` 배치 → 인덱스·집계 검증 순으로 준비한다. 서비스 공개 전에 예상 행 수와 태그별 시작·끝, 분별 중복, 원본 대비 합계를 대조한다. 실패한 배치를 무조건 다시 append하지 않는다. 적재 이력과 일치하면 건너뛰고, 불완전한 세트는 새 전용 디렉터리에서 재생성한다.
 
-**실시간 시뮬레이션.** 배치의 마지막 표본은 가상 시각 11:59다. 벽시계의 시작 시각과 관계없이 첫 MQTT 표본은 `asOf`인 12:00이고 이후 실제 1분마다 가상 시각을 1분씩 전진시킨다. 같은 매핑으로 `db/append/BEMS_DATA:json`에 전송한다. 재시작 시 마지막으로 반영된 태그별 시각을 대조해 이어 보내고, 멈춰 있던 시간은 건너뛰지 않는다. 실시간 조회의 종료 경계는 마지막 완료 분의 다음 분이다. 고정 모드는 기존 `asOf`를 유지한다. 화면에 가상 시각을 표시하고 최근 원시 TAG와 완료된 ROLLUP을 겹치지 않게 합친다. 진행 중인 야간 판정에는 ‘잠정’을 표시한다.
+**실시간 시뮬레이션.** 배치의 마지막 표본은 가상 시각 11:59다. 벽시계의 시작 시각과 관계없이 첫 MQTT 표본은 `asOf`인 12:00이고 이후 실제 1분마다 가상 시각을 1분씩 전진시킨다. 같은 매핑으로 `db/append/BEMS_DATA:json`에 전송한다. 재시작 시 마지막으로 반영된 태그별 시각을 대조해 이어 보내고, 멈춰 있던 시간은 건너뛰지 않는다. 실시간 조회의 종료 경계는 마지막 완료 분의 다음 분이다. 고정 모드는 기존 `asOf`를 유지한다. 화면에 가상 시각을 표시하고 실시간 모드에서는 최근 원시 TAG 60분과 해당 시간의 누적 규칙 입력을 조회한다. 고정 차트와 별도로 표시한다. 진행 중인 야간 판정에는 ‘잠정’을 표시한다.
 
 ## 6. 쿼리와 판정 규칙
 
@@ -283,7 +283,7 @@ ORDER BY T.bucket, P.zone_id;
 
 2. 서버가 필수 슬롯, 타입, 기간, 측정항목, 순위 수(1~10)를 검사한다. 코드·별칭 일치를 먼저 확인하고 각 표현을 `HYBRID_SEARCH`로 검색한다. `FILTER` 안에서 층, 실, 설비 등 허용 클래스를 제한한다. `MODE EXACT`, COSINE, 벡터·텍스트 후보 각 50개, 최종 3개를 초기값으로 둔다. 단독 `TEXT_SEARCH`와 `VECTOR_SEARCH` 결과를 비교해 별칭 실패 원인을 확인한다. [검색 SQL 예시](https://github.com/machbase/machbase/blob/703419a5999c50ccb45b445d495f059c809305c2/content/dbms/ai-search-graphrag/graph-search.kr.md)를 참고한다.
 3. 노드와 문서의 임베딩 공간은 각각 `bems-node-bge-m3`, `bems-doc-bge-m3`로 분리한다. 검색 SQL의 `SPACE`에는 해당 컬럼의 `EMBEDDING_SPACE`와 같은 문자열 리터럴을 쓴다. 모델·전처리 변경 시 새 공간으로 재생성한다. 이름이 같은 공간이나 동점 후보는 층·실 번호를 제시해 다시 선택하게 한다. 미지원 질문이나 잘못된 JSON은 지원 예시와 함께 반환한다.
-4. `EUI_RANK`는 선택한 두 층의 실별 고유 전력 태그를 구해 `SUM(kWh) / area_m2` 내림차순, 동점은 `node_id` 오름차순으로 정렬한다. 면적 미상·0 이하, 계측점 부재, 기간 불완전은 제외하고 건수와 사유를 돌려준다. 답변 첫 줄은 **“선택한 두 층 전체 T개 실 중 전력 계량이 있고 비교 가능한 N개 실에서 1위는 …”**로 고정한다. 제외 사유는 전용 계량기 없음(공유만 있는 경우 포함) → 면적 오류 → 기간 불완전 순으로 실당 한 번만 센다. `N=0`이면 ‘비교 가능한 실 없음’과 제외 사유만 반환한다. 순위가 있으면 A와 같은 경로·차트를 연다. 계측기 상태는 `WHERE time < TO_DATE(:as_of)`와 태그 조건을 적용한 뒤 `LATEST ON time PARTITION BY name`으로 조회한다. 계측점 목록과 대조해 관측 행이 없는 태그는 ‘미수집’으로 남긴다. 주입한 과소비 실이 항상 1위라고 가정하지 않는다.
+4. `EUI_RANK`는 선택한 두 층의 실별 고유 전력 태그를 구해 `SUM(kWh) / area_m2` 내림차순, 허용 오차 이내 동점은 공동 순위와 `node_id` 오름차순으로 정렬한다. 면적 미상·0 이하, 계측점 부재, 기간 불완전은 제외하고 건수와 사유를 돌려준다. 답변 첫 줄은 **“선택한 두 층 전체 T개 실 중 전력 계량이 있고 비교 가능한 N개 실에서 1위는 …”**로 고정한다. 제외 사유는 전용 계량기 없음(공유만 있는 경우 포함) → 면적 오류 → 기간 불완전 순으로 실당 한 번만 센다. `N=0`이면 ‘비교 가능한 실 없음’과 제외 사유만 반환한다. 순위가 있으면 A와 같은 경로·차트를 연다. 계측기 상태는 `WHERE time < TO_DATE(:as_of)`와 태그 조건을 적용한 뒤 `LATEST ON time PARTITION BY name`으로 조회한다. 계측점 목록과 대조해 관측 행이 없는 태그는 ‘미수집’으로 남긴다. 주입한 과소비 실이 항상 1위라고 가정하지 않는다.
 5. D-2는 B로 찾은 AHU·VAV 노드 ID를 `VECTOR_SEARCH`의 `FILTER`에 바인드해 문서 상위 5개만 취한다. 답변의 인용 ID를 반환 청크와 대조한다. 관련 청크가 없으면 관측 사실만 제공한다. 모델이 중단되면 D·D-2에만 오류를 표시하고 A~C의 직접 선택을 유지한다.
 
 ## 7. API 계약
@@ -356,9 +356,11 @@ ORDER BY T.bucket, P.zone_id;
 | P07 관계 유일성 | 같은 세 열에 서로 다른 `edge_id`로 재삽입하면 거부되고 원래 한 행만 남는다. NULL 키는 거부한다. 인덱스 생성이 거부되면 4.3절 대체 경로를 검증한다. |
 | P08 B 조회 비용 | 6.2절 두 경로의 실행 계획과 전체 소요 시간을 같은 입력에서 기록한다. 결과 불일치가 있으면 성능에 관계없이 인수를 보류한다. |
 | P09 D 모집단·별칭 | 계량·면적·기간 조건이 겹치는 실을 포함해 `T=N+제외 합계`와 N=0 문구를 대조한다. ‘202호’와 ‘탕비실’의 정답은 서로 다르고 ‘Pantry_202’는 탕비실과 같다. |
-| P10 시각·규칙 | 418주 이동과 기준 야간 7개, 시드 재현, 6.3절의 유량 경계·양성·02시 사례를 확인한다. 11:59 → 12:00 전환과 재시작 후 누락·중복이 없고 고정 모드 결과는 같아야 한다. |
+| P10 시각·규칙 | 409주 이동과 기준 야간 7개, 시드 재현, 6.3절의 유량 경계·양성·02시 사례를 확인한다. 11:59 → 12:00 전환과 재시작 후 누락·중복이 없고 고정 모드 결과는 같아야 한다. |
 
-**설계 단계 사전 대조.** 2026-12-16에 P06의 실별 태그 SQL을 SQLite 메모리 DB에서 확인했다. R1과 R2를 각각 선택했을 때 자기 전력·재실과 Z 온도만 나왔다. 층·건물 선택 시 실별 세 태그씩 나왔고, 공유 계량기와 구역 자체를 시작점으로 주면 0행이었다. 이 결과는 관계 선택 논리만 검증한다. 지정 Neo의 재귀 문법, B 영향 범위, 인덱스와 실행 계획은 별도 확인이 필요하다.
+**지정 빌드 결과.** [검증 보고서](verification.md)의 P06·P07에서 Neo의 공유 경로 격리 및 관계 유일성을 확인했다.
+
+**설계 단계 사전 대조.** 2026-12-16에 P06의 실별 태그 SQL을 SQLite 메모리 DB에서 확인했다. R1과 R2를 각각 선택했을 때 자기 전력·재실과 Z 온도만 나왔다. 층·건물 선택 시 실별 세 태그씩 나왔고, 공유 계량기와 구역 자체를 시작점으로 주면 0행이었다. 이 결과는 관계 선택 논리만 검증한다. 결합 질의의 실행 제약은 [BIM-003](test-issues.md#bim-003)에 기록했다.
 
 **D는 필수 시연이다.** P03 실패 시 개발 담당자가 모델 호출·임베딩·인덱스 준비 문제와 엔진 기능 문제를 분리하고 최소 재현 SQL, 오류와 일정 영향을 시험 이슈에 남긴다. 첫 이틀 안에 해결되지 않으면 데모 책임자(요구사항 승인자)가 지정 빌드 유지와 일정 조정, 또는 별도 검증한 대체 빌드 승인 중 하나를 결정한다. 결정 전에는 지정 빌드를 유지한다. 대체 빌드는 별도 해시로 보관하고 P01~P10 및 영향받는 ET 시험을 다시 수행한다. 원래 빌드의 실패 이력은 보존한다.
 
@@ -379,7 +381,7 @@ ORDER BY T.bucket, P.zone_id;
 
 ### 9.3 추가 시나리오 07
 
-[Energy Tree 상세 설계](energy-tree.md)에 구현 단계, SQL, API, 90초 영상 구성과 ET01~ET09를 정의한다. 기존 15일 일정은 Clinic 기준이다. Energy Tree는 P01·P02의 공통 실행 환경에서 BDG2 데이터 준비 → 계층과 TAG 집계 → 결측 비교 → 연간 ARRAY와 파일 왕복 → 화면 연동 순으로 진행한다. 두 시나리오의 데이터와 시험 결과를 따로 관리한다. 추가 작업의 소요 기간은 아직 산정하지 않았다.
+[Energy Tree 상세 설계](energy-tree.md)에 구현 단계, SQL, API, 90초 영상 구성과 ET01~ET09를 정의한다. 기존 15일 일정은 Clinic 기준이다. Energy Tree는 P01·P02의 공통 실행 환경에서 BDG2 데이터 준비 → 계층과 TAG 집계 → 결측 비교 → 연간 ARRAY와 파일 왕복 → 화면 연동 순으로 진행한다. 두 시나리오의 데이터와 시험 결과를 따로 관리한다. ET01~ET09의 검증 범위와 제한은 [시험 결과](verification.md)에 기록했다.
 
 ## 10. 시험 이슈 관리
 

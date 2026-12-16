@@ -1,0 +1,11 @@
+SQL("select to_char(tm,'HH24:MI'),kwh from (select rollup('hour',1,time) as tm,sum(value) as kwh from bems_data where name='CLINIC.F2.2C22.WATER' and time>=to_date('2026-12-15 12:00:00') and time<to_date('2026-12-16 12:00:00') group by tm order by tm) hourly")
+CHART(
+    size("100%", "340px"),
+    chartOption({
+        title:{text:"2층 탕비실 · 수도 (m³)"},
+        tooltip:{trigger:"axis"},
+        xAxis:{type:"category",data:column(0)},
+        yAxis:{type:"value"},
+        series:[{type:"bar",data:column(1),color:"#4269cd"}]
+    })
+)
