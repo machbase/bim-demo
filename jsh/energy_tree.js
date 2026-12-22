@@ -75,10 +75,13 @@ module.exports = function ({ api, read, json, template, fail, stamp, hour }) {
       list +
       ") AND time>=TO_DATE(:t0) AND time<TO_DATE(:t1)";
     const raw =
-      "SELECT time AS bucket, CAST(KSUM(value) AS DOUBLE) AS v, COUNT(*) AS n" +
+      "SELECT time AS bucket, KSUM(value) AS v, COUNT(*) AS n" +
       scope +
       " GROUP BY time ORDER BY bucket";
-    const rows = sql("관측 합계", raw, { t0, t1 });
+    // The meter list also supplies EXPECT KEYS, including meters without readings.
+    const rows = sql("재귀 계층과 TAG 관측 합계", template("tree"), {
+      root_id: id, meter_kind: k, t0, t1,
+    });
     const slots = Array.from({ length: count }, (_, i) => [
       stamp(first + (i + start) * hour),
       null,
@@ -167,8 +170,7 @@ module.exports = function ({ api, read, json, template, fail, stamp, hour }) {
       start + (count - 1) * stride >= (yr === 2016 ? 8784 : 8760)
     )
       fail(400, "슬라이스 범위 확인");
-    const slice =
-      "ARRAY_SLICE(curve,CAST(? AS LONG),CAST(? AS LONG),CAST(? AS LONG))";
+    const slice = "ARRAY_SLICE(curve,?,?,?)";
     const [length, size, mask] = sql(
       "연간 배열",
       "SELECT ARRAY_LENGTH(curve),ARRAY_LENGTH(" +

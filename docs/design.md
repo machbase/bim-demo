@@ -1,6 +1,6 @@
 # BIM 온톨로지 기반 BEMS 데모 개발 설계서
 
-2026-12-16 · Linux x86-64 · 단일 노드 · 1차 구현 기준
+2026-12-22 · Linux x86-64 · 단일 노드 · 1차 구현 기준
 
 **시연 목표**는 사용자가 Clinic 건물의 실을 선택했을 때 그 실의 에너지 사용량과 함께 **어떤 설비와 계측점을 거쳐 얻은 값인지** 확인하는 것이다. 같은 화면에서 공조기 영향 범위, 야간 이상, 자연어로 찾은 공간까지 추적한다. 공간·설비 관계, 검색 벡터, 시계열은 지정한 Machbase Neo 한 인스턴스에 저장한다.
 
@@ -21,19 +21,19 @@
 
 ## 2. 개발 기준 패키지
 
-[지정한 GitHub Actions 실행](https://github.com/machbase/neo-server/actions/runs/49454285161)의 [Linux x64 아티팩트](https://github.com/machbase/neo-server/actions/runs/49454285161/artifacts/16839269609)를 내려받았다. GitHub가 제공한 외부 ZIP의 SHA-256과 다운로드 결과가 일치했다. 압축을 해제하고 ELF 헤더와 Go 빌드 메타데이터를 읽어 아래 값을 확인했다.
+[지정한 GitHub Actions 실행](https://github.com/machbase/neo-server/actions/runs/50766201477)의 [Linux x64 아티팩트](https://github.com/machbase/neo-server/actions/runs/50766201477/artifacts/17422898203)를 내려받았다. GitHub가 제공한 외부 ZIP의 SHA-256과 다운로드 결과가 일치했다. 압축을 해제하고 실행 파일의 `version` 출력과 GitHub 실행 정보를 대조해 아래 값을 확인했다.
 
 | 항목 | 고정값 |
 |---|---|
-| 실행 / 아티팩트 | `49454285161` / `16839269609` · `machbase-neo-snapshot-linux-x64` |
-| Neo 소스 | [machbase/neo-server@d6ad4f2c](https://github.com/machbase/neo-server/commit/d6ad4f2c377c2dadb3f4f25790f9b619baca96c7) |
+| 실행 / 아티팩트 | `50766201477` / `17422898203` · `machbase-neo-snapshot-linux-x64` |
+| Neo 소스 | [machbase/neo-server@1dbde5e1](https://github.com/machbase/neo-server/commit/1dbde5e18148ea319d64a59cf5fb59b568ec47b2) |
 | Neo / 내장 엔진 | `v8.7.5-snapshot` / `dev-9.0-rc1` · `standard` · `linux/amd64` |
 | 내부 배포 ZIP | `machbase-neo-v8.7.5-snapshot-linux-amd64.zip` |
-| Actions ZIP SHA-256 | `9a1186de326a43995b8e1cc19d26129071aab14dd696faee65bf9fa856d198f3` |
-| 배포 ZIP SHA-256 | `5afe236b2e15d23d51231371b714ff36125f7f2811173b7212ee634c5cb50834` |
-| 실행 파일 SHA-256 | `04d47a7dcaf23131c4cd8a08ecf1088e1f9e313b05023cee8f10657b8f724457` |
+| Actions ZIP SHA-256 | `9615ca767ba735608378791bd127d6f468d5fb48a233dc3e83117bb2aa371697` |
+| 배포 ZIP SHA-256 | `a82e7ee9d5f45d79e53ae21f563809f82bf13d7b66ca5f4530cff963cf263784` |
+| 실행 파일 SHA-256 | `6da4bdbff1d8778364aeb8ca997d4fcfcf18f0856431599fbe0296e25649d72c` |
 
-기획안의 Machbase 8.9 기능 목록은 **검증 대상**이다. [해당 빌드의 엔진 지정 파일](https://github.com/machbase/neo-server/blob/d6ad4f2c377c2dadb3f4f25790f9b619baca96c7/magefiles/neo-engine-version.txt)은 `dev-9.0-rc1`이다. 이 빌드에서 기동, 적재, API, Chromium 시험을 수행했다. [실측 결과](verification.md)와 [호환성 이슈](test-issues.md)에 적용한 대체 경로와 제약을 정리했다.
+기획안의 Machbase 8.9 기능 목록은 **검증 대상**이다. [해당 빌드의 엔진 지정 파일](https://github.com/machbase/neo-server/blob/1dbde5e18148ea319d64a59cf5fb59b568ec47b2/magefiles/neo-engine-version.txt)은 `dev-9.0-rc1`이다. 이 빌드에서 기동, 적재, API, Chromium 시험을 수행했다. [실측 결과](verification.md)와 [호환성 이슈](test-issues.md)에 적용한 대체 경로와 제약을 정리했다.
 
 ### 2.1 매뉴얼 적용 기준
 
@@ -53,7 +53,7 @@ Energy Tree에는 [추가 매뉴얼과 핵심 SQL](energy-tree.md)을 적용한�
 
 ### 2.2 배포 ZIP 보관과 재현
 
-[개발용 Linux x64 보관본](https://github.com/machbase/bim-demo/releases/tag/neo-linux-x64-49454285161)에 CI 내부 배포 ZIP을 원본 그대로 올렸다. 2026-12-16에 다시 내려받아 ZIP과 압축 내부 실행 파일의 SHA-256이 2절과 일치함을 확인했다. 원래 Actions 아티팩트의 만료 예정 시각은 2026-12-20 12:32:28 KST다.
+GitHub Actions의 원본 아티팩트 만료 예정 시각은 2026-12-26 18:17:11 KST다. 원본 배포 ZIP은 [bim-demo 사전 릴리스](https://github.com/machbase/bim-demo/releases/tag/neo-linux-x64-50766201477)에 보관한다. `setup.sh`는 Actions에서 다운로드가 실패하면 이 보관본을 받아 `.cache/neo/50766201477/`에서 검증한다. 이전 실행과 파일명이 같으므로 실행 번호와 해시를 함께 확인한다.
 
 보관 책임은 `bim-demo` 저장소 관리자에게 있다. 기존 릴리스 자산을 덮어쓰지 않고 새 빌드는 실행 번호별로 보관한다. 같은 소스의 재빌드라도 해시가 다르면 별도 빌드로 관리한다. 기준 빌드 변경은 9.1절의 결정과 재시험을 거친다.
 
@@ -62,17 +62,17 @@ Energy Tree에는 [추가 매뉴얼과 핵심 SQL](energy-tree.md)을 적용한�
 ```bash
 (
     set -eu
-    dest=.cache/neo
+    dest=.cache/neo/50766201477
     pkg=machbase-neo-v8.7.5-snapshot-linux-amd64
     mkdir -p "$dest"
     cd "$dest"
     if [ ! -f "$pkg.zip" ]; then
-        gh release download neo-linux-x64-49454285161 --repo machbase/bim-demo \
+        gh release download neo-linux-x64-50766201477 --repo machbase/bim-demo \
             --pattern "$pkg.zip"
     fi
-    echo "5afe236b2e15d23d51231371b714ff36125f7f2811173b7212ee634c5cb50834  $pkg.zip" | sha256sum -c -
+    echo "a82e7ee9d5f45d79e53ae21f563809f82bf13d7b66ca5f4530cff963cf263784  $pkg.zip" | sha256sum -c -
     unzip -n "$pkg.zip"
-    echo "04d47a7dcaf23131c4cd8a08ecf1088e1f9e313b05023cee8f10657b8f724457  $pkg/machbase-neo" | sha256sum -c -
+    echo "6da4bdbff1d8778364aeb8ca997d4fcfcf18f0856431599fbe0296e25649d72c  $pkg/machbase-neo" | sha256sum -c -
 )
 ```
 

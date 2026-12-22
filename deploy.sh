@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-cli() { .cache/neo/machbase-neo-v8.7.5-snapshot-linux-amd64/machbase-neo shell -server http://127.0.0.1:15654 -user sys -password "${BEMS_DB_PASSWORD:?}" servicectl "$@"; }
+cli() { .cache/neo/50766201477/machbase-neo-v8.7.5-snapshot-linux-amd64/machbase-neo shell -server http://127.0.0.1:16654 -user sys -password "${BEMS_DB_PASSWORD:?}" servicectl "$@"; }
 dest=.cache/run/files/bim-demo
 mkdir -p "$dest/data"
 cp -r jsh web sql config tql "$dest/"
@@ -21,5 +21,5 @@ else
 fi
 sleep 1
 cli status bems
-curl -sS http://127.0.0.1:15654/web/services/bems/api/health
+curl -sS http://127.0.0.1:16654/web/services/bems/api/health
 .cache/venv/bin/python loader/dashboard.py

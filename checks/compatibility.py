@@ -1,6 +1,8 @@
-"""Compare the reference join with the supported split path on this snapshot."""
+"""Regression checks for the original SQL and HTTP requests on the pinned build."""
 
-from checks.sql import template, time, query, call, close
+import json
+
+from checks.sql import template, time, query, call
 from loader.neo import data, root, sync_rollups
 import numpy as np
 
@@ -57,20 +59,107 @@ def check_cte():
         "WITH b AS (" + recursive + "SELECT i FROM r) SELECT COUNT(*) FROM b"
     ) == [[5]]
     print("Nested CTE, nested recursion, recursive TRANSACTION join OK")
-    try:
-        rows = query(recursive + join)
-    except ValueError as error:
-        if "MACHCLI-ERR-2362" not in str(error):
-            raise
-        print("BIM-003: recursive TAG join rejected (2362)")
-    else:
-        assert rows == expected
-        print("BIM-003: recursive TAG join OK")
+    assert query(recursive + join) == expected
+    assert (
+        query(
+            recursive + "SELECT COUNT(*) FROM ET_USAGE WHERE name IN "
+            "(SELECT tag FROM r WHERE i=5)"
+        )
+        == expected
+    )
+    assert query(
+        recursive + "SELECT d.name FROM r,ET_USAGE d "
+        "WHERE r.tag=d.name AND r.i=5 LIMIT 1"
+    ) == [["BDG2.M5"]]
+    print("BIM-003: recursive TAG join, IN, single row OK")
+
+
+def check_arrays():
+    # A successful scalar projection need not imply the array can cross HTTP.
+    assert query("select [1,2,3]") == [[[1, 2, 3]]]
+    assert query("select array_length(array_slice([1,2,3],?,?))", [0, 2]) == [[2]]
+    for expr, source, expected in [
+        ("array_slice([1,2,3],0,2)", "", [1, 2]),
+        (
+            "array_slice(curve,0,2)",
+            " from et_annual where curve_id=52016",
+            [71.0001, 71.5],
+        ),
+        (
+            "curve",
+            " from et_annual where curve_id=52016",
+            np.load(data / "annual_2016.npy")["curve"][0],
+        ),
+    ]:
+        scalar = query(
+            f"select array_length({expr}),array_at({expr},0),array_at({expr},1)"
+            + source
+        )
+        assert scalar == [[len(expected), *expected[:2]]]
+        try:
+            rows = query(f"select {expr}" + source)
+        except ValueError as e:
+            if "invalid ARRAY payload size" not in str(e):
+                raise
+            print("BIM-010 OPEN:", expr, str(e).splitlines()[0])
+        else:
+            np.testing.assert_allclose(
+                np.array(rows[0][0], float),
+                expected,
+                equal_nan=True,
+                rtol=1e-6,
+                atol=1e-6,
+            )
+            print("BIM-010 OK:", expr)
+    for value in ("KSUM(value)", "CAST(KSUM(value) AS DOUBLE)"):
+        rows = query(
+            f"""SELECT ARG_MAX(bucket,v),ARG_MIN(bucket,v),FIRST_NOT_NULL(v),KSUM(v)
+            FROM (SELECT time AS bucket,{value} AS v,COUNT(*) AS n FROM ET_USAGE
+            WHERE name='BDG2.M5' AND time>=TO_DATE('2017-01-01 00:00:00')
+            AND time<TO_DATE('2017-01-08 00:00:00') GROUP BY time ORDER BY bucket) hours
+            WHERE n=1"""
+        )
+        assert rows[0][:2] == [1483340400000000000, 1483380000000000000]
+        np.testing.assert_allclose(
+            rows[0][2:], [50.75, 2891.7498], atol=1e-6, rtol=1e-6
+        )
+    print("BIM-006: direct binds and KSUM to ARG_MAX OK")
+
+
+def check_files():
+    nodes = json.loads((data / "tree.json").read_text())
+    assert query("SELECT * FROM ET_NODE ORDER BY node_id") == nodes
+    print("BIM-008: all 618 CSV nodes including empty fields OK")
+    for year in [2016, 2017]:
+        ref = np.load(data / f"annual_{year}.npy")
+        for ext in ["npy", "npz"]:
+            opts = ",'array=annual'" if ext == "npz" else ""
+            rows = query(
+                f"""select mid,array_length(curve),array_valid_mask(curve),array_at(curve,0)
+                from read('{data}/annual_{year}.{ext}','format={ext}'{opts},
+                'nan_as_null=true','project.mid=mid','type.mid=LONG',
+                'project.curve=curve','type.curve=DOUBLE[8784]') order by mid"""
+            )
+            assert len(rows) == len(ref) == 422
+            for (mid, size, mask, v), (key, a) in zip(rows, ref):
+                assert mid == key and size == len(a)
+                assert (
+                    bytes.fromhex(mask[2:])
+                    == np.packbits(np.isfinite(a), bitorder="little").tobytes()
+                )
+                if np.isnan(a[0]):
+                    assert v is None
+                else:
+                    np.testing.assert_allclose(v, a[0], atol=1e-6, rtol=1e-6)
+            print(
+                "BIM-005:", year, ext, len(rows), "IDs, lengths, masks, first values OK"
+            )
 
 
 def check():
     check_cte()
     sync_rollups("BEMS_DATA")
+    combined = {}
     for key, args in [
         (
             "impact_join",
@@ -89,18 +178,44 @@ def check():
         ),
     ]:
         begin = time.monotonic()
-        try:
-            rows = query(template(key), args)
-            print("combined", key, len(rows))
-        except ValueError as e:
-            assert "2362" in str(e), e
-            print(key, "unsupported", round(1000 * (time.monotonic() - begin), 1), "ms")
+        sql = template(key)
+        rows = query(sql, args)
+        print(
+            "combined",
+            key,
+            len(rows),
+            round(1000 * (time.monotonic() - begin), 1),
+            "ms",
+        )
+        for name, value in args.items():
+            sql = sql.replace(":" + name, repr(value))
+        assert query(sql) == rows
+        combined[key] = rows
+    nodes = json.loads((data / "tree.json").read_text())
+    meters = {n[0] for n in nodes if n[4] == "electricity"}
+    curves = np.load(data / "annual_2017.npy")
+    grid = np.array([a[:24] for mid, a in curves if mid in meters])
+    assert grid.shape == (172, 24)
+    tree = combined["tree"]
+    assert [r[0] for r in tree] == [
+        1483196400000000000 + i * 3600000000000 for i in range(24)
+    ]
+    assert [r[2] for r in tree] == np.isfinite(grid).sum(axis=0).tolist()
+    np.testing.assert_allclose(
+        [r[1] for r in tree], np.nansum(grid, axis=0), rtol=1e-6, atol=1e-6
+    )
+    zones = {(z, t): v for z, t, v in combined["impact_join"]}
+    assert len(zones) == len(combined["impact_join"]) == 1830
     t = time.monotonic()
     impact = call("equip/AHU-02/impact")
     print("impact split", round(1000 * (time.monotonic() - t), 1), "ms")
     raw = np.load(data / "series.npz")
     for zone in impact["zones"]:
         values = raw[zone["tag"]][-1380:-1080].reshape(-1, 10).mean(axis=1)
+        joint = [
+            zones[zone["id"], 1797307200000000000 + i * 600000000000] for i in range(30)
+        ]
+        np.testing.assert_allclose(joint, values, rtol=1e-6, atol=1e-6)
         np.testing.assert_allclose(
             [p[1] for p in zone["points"]], values, rtol=1e-6, atol=1e-6
         )
@@ -115,17 +230,9 @@ def check():
             np.testing.assert_allclose(
                 [p[1] for p in s["points"]], agg(ref, axis=1), rtol=1e-6, atol=1e-6
             )
-    for ext in ["npy", "npz"]:
-        opts = ",'array=annual'" if ext == "npz" else ""
-        try:
-            rows = query(
-                f"""select mid,array_length(curve) from read('{data}/annual_2016.{ext}','format={ext}'{opts},
-              'nan_as_null=true','project.mid=mid','type.mid=LONG','project.curve=curve','type.curve=DOUBLE[8784]') limit 1"""
-            )
-            print(ext, rows)
-        except ValueError as e:
-            print(ext, str(e).splitlines()[0][:110])
-    print("split results matched")
+    print("BIM-003: both combined results and split temperatures matched")
+    check_arrays()
+    check_files()
 
 
 if __name__ == "__main__":

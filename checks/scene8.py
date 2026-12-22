@@ -9,7 +9,7 @@ from loader.neo import embed, query, root, url
 
 def explain(statement, vector):
     # Neo의 explain은 바인드를 받지 않는다. embed()가 직렬화한 숫자 배열만 넣는다.
-    neo = root / ".cache/neo/machbase-neo-v8.7.5-snapshot-linux-amd64/machbase-neo"
+    neo = root / ".cache/neo/50766201477/machbase-neo-v8.7.5-snapshot-linux-amd64/machbase-neo"
     result = subprocess.run(
         [
             str(neo), "shell", "-server", url, "-user", "sys",

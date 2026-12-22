@@ -1,70 +1,40 @@
 # BIM 데모 시험 이슈 목록
 
-2026-12-16 KST · Linux x86-64 · [Neo CI 49454285161](https://github.com/machbase/neo-server/actions/runs/49454285161) · v8.7.5-snapshot · dev-9.0-rc1 Standard
+2026-12-22 KST · Linux x86-64 · [Neo CI 50766201477](https://github.com/machbase/neo-server/actions/runs/50766201477) · `1dbde5e1` · v8.7.5-snapshot · dev-9.0-rc1 Standard
 
-**총 10건 중 제품 지원 범위와 원인을 우선 확인할 항목은 2건이다.** 두 건 모두 이 빌드에서 재현됐다. 데모는 대체 경로로 동작하며, 현재 엔진 결함으로 확정한 항목은 없다. 나머지는 데모에서 처리한 호환성 4건, 원자료 확인 1건, 종결 3건이다.
+이전 [CI 49454285161의 시험 기록](https://github.com/machbase/bim-demo/blob/9a96e83f8d1703735272b87861bcc30ef2350d8b/docs/test-issues.md)에서 SQL·HTTP·프록시 관련 6건의 원래 실패 조건을 재시험했다. **4건은 해소됐고 2건은 재현됐다.** 두 빌드의 표시 버전은 같으므로 실행 번호와 해시로 구분한다. 해소 판정은 이 장비에서 아래 입력과 기대값이 일치했다는 뜻이다.
 
-[검증 결과](verification.md) · [개발 설계서](design.md) · [Energy Tree](energy-tree.md)
+[Linux 시험 결과](verification.md) · [개발 설계서와 해시](design.md) · [Energy Tree](energy-tree.md)
 
-## 이슈 현황
-
-### 1. 제품 지원 범위와 원인 확인 · 2건
-
-| ID / 시험 | 실패 조건 | 정상 대조군 | 데모 처리와 남은 확인 |
+| ID | 이전 빌드에서 관측한 현상 | 이번 판정 | 이번 빌드의 근거 |
 |---|---|---|---|
-| [BIM-003](#bim-003) · P02·P08·ET02 | 자기 참조 재귀 CTE와 TAG 조회를 한 SQL에 결합하면 **2362** | 중첩 CTE, 일반 CTE와 TAG 조인, 재귀 CTE와 TRANSACTION 조인은 정상 | 재귀 조회와 TAG 집계를 분리했다. 결합 SQL의 지원 범위와 EXPLAIN 성공 후 실행이 거부되는 이유를 확인한다. |
-| [BIM-005](#bim-005) · ET06·ET08 | 구조화 NPY·NPZ의 연간 DOUBLE 배열을 READ로 직접 투영하면 **2848** | JSONL로 8,784개 원소 저장 가능. 슬롯별 스칼라 열로 내보낸 NPY·NPZ도 정상 조회 | 두 형식을 Python에서 비교한 뒤 JSONL로 적재한다. 구조화 배열의 투영 조건과 길이 제한을 확인한다. |
-
-### 2. 데모에서 처리한 호환성 · 4건
-
-아래 조치는 데모에서 재시험했다. 원래 구문이나 설정이 제품에서 지원되는지는 별도 판정이 필요하다.
-
-| ID / 시험 | 관측한 현상 | 적용한 처리 |
-|---|---|---|
-| [BIM-006](#bim-006) · ET05·ET07 | ARRAY_SLICE 숫자 바인드와 KSUM 결과를 ARG_MAX에 전달할 때 **2037** | 위치 인자를 LONG, KSUM 결과를 DOUBLE로 명시적 변환 |
-| [BIM-008](#bim-008) · ET01 | READ(CSV) 결과를 TRANSACTION 테이블에 넣을 때 빈 문자열 처리 오류 **2233** | 상위 노드의 두 비해당 필드에만 하이픈 사용. 실제 계측값의 0과 NULL은 유지 |
-| [BIM-009](#bim-009) · P01 | JSH 프록시에서 UI 시작 경로가 중복돼 301 이후 404 발생 | 내부 경로 `/ui`와 `/ui/`를 모두 등록하고 Chromium으로 확인 |
-| [BIM-010](#bim-010) · ET07 | Neo HTTP에서 가변 길이 ARRAY 자체를 결과 열로 반환하면 **2848** | 배열 길이와 원소를 SQL에서 계산해 스칼라로 반환. 구조화 파일 읽기 오류와 별도로 재현 |
-
-### 3. 원자료 확인 · 1건
-
-| ID / 시험 | 확인한 사실 | 남은 확인 |
-|---|---|---|
-| [BIM-002](#bim-002) · P10 | B59 전력 원본의 누락 구간을 피하도록 2019년 겨울 30일로 변경 | 실내 온도 15개 채널은 °C로 가정했다. 원자료의 단위가 확인될 때까지 절대 온도는 시연용이다. |
-
-### 4. 종결 · 3건
-
-| ID / 시험 | 원인 | 종결 근거 |
-|---|---|---|
-| [BIM-004](#bim-004) · A·P04 | 시간 ROLLUP이 완료되기 전에 조회 | ROLLUP_FORCE 후 전 단계 GAP 0. 187태그의 시간 집계 4,488행과 원본이 일치해 제품 결함 분류를 철회했다. |
-| [BIM-007](#bim-007) · D·P09 | 질문 의도 오분류와 동률 처리 오류 | 질문 분류를 보완하고 공동 순위를 적용했다. 31실 독립 계산과 일치했다. |
-| [BIM-001](#bim-001) · P01 | 초기 개발 환경에서 실행 명령 차단 | 전용 환경에서 Neo 기동·SQL·UI 검증 완료 |
+| [BIM-003](#bim-003) | 재귀 CTE와 TAG 결합 2362 | **해소** | 12,124건, 공조 1,830행, 계층 24시간의 값 일치 |
+| [BIM-005](#bim-005) | NPY·NPZ 배열 필드 투영 2848 | **해소** | 두 해 × 두 형식 × 422개 계량기 직접 READ |
+| [BIM-006](#bim-006) | 숫자 바인드와 중첩 집계 2037 | **해소** | ARRAY_SLICE와 KSUM → ARG_MAX 모두 CAST 없이 성공 |
+| [BIM-008](#bim-008) | CSV 빈 문자열 적재 2233 | **해소** | 618행 전 필드 일치. 196개 상위 노드에 빈 문자열 유지 |
+| [BIM-009](#bim-009) | JSH 프록시의 UI 경로 중복 | **재현** | 301 → `/web/services/bems/ui/ui/` → 404. 두 경로를 등록하면 200 |
+| [BIM-010](#bim-010) | 가변 ARRAY 직접 반환 2848 | **재현** | HTTP의 오류가 `MACHCLI invalid ARRAY payload size`로 변경. 스칼라 반환 성공 |
+| [BIM-004](#bim-004) | 완료 전 시간 ROLLUP 조회 | 종결 유지 | 강제 처리 후 미처리 차이 0, 시간 4,488개와 10분 26,928개 일치 |
+| [BIM-007](#bim-007) | 질문 분류와 동점 순위 | 종결 유지 | 20개 별칭 정답, 31개 실 순위 일치, 2D20·2B8 공동 1위 |
+| [BIM-001](#bim-001) | 개발 환경 실행 권한 | 종결 유지 | 패키지 검증부터 기동·적재·실제 브라우저까지 통과 |
+| [BIM-002](#bim-002) | Building 59의 온도 단위 | 원자료 확인 필요 | 겨울 30일 전력 2,880개 확보. 실내 온도 15개 채널은 여전히 섭씨로 가정 |
 
 ## 재현 및 판정 방법
 
-설치와 적재를 마친 저장소 루트에서 다음 명령을 실행한다. 고정 시점 검증 중에는 MQTT 송신을 멈춘다.
+[설치와 MQTT 2분 준비](../README.md) 후 시뮬레이터가 멈춘 상태에서 실행한다.
 
 ```bash
 source .cache/venv/bin/activate
 python -m checks.compatibility
+python -m checks.energy
+python -m checks.browser
 ```
 
-[호환성 시험](../checks/compatibility.py)은 BIM-003·005의 원래 실패와 BIM-004의 동기화 결과를 함께 출력한다. **종료 코드만으로 원래 오류의 해소 여부를 판단할 수 없다.** 2362와 2848이 출력되면 해당 조건에서 계속 재현된 것이다. 대체 경로의 수치와 파일 왕복은 [Clinic 시험](../checks/clinic.py)과 [Energy Tree 시험](../checks/energy.py)으로 확인한다.
+[호환성 시험](../checks/compatibility.py)은 해소된 구문이 다시 실패하거나 값이 어긋나면 중단한다. BIM-010은 알려진 오류를 `OPEN`으로 표시하며 응답 성공 시에는 배열 값을 대조한다. [공간 시험](../checks/clinic.py)과 [계층 시험](../checks/energy.py)은 실제 앱 결과를 원자료와 대조한다. BIM-009의 단일 경로 대조 시험은 아래와 같이 서비스 설정을 바꿔 별도로 수행했다.
 
 ## BIM-003
 
-**재귀 CTE와 TAG 결합 실행**
-
-**중첩과 재귀를 분리한 시험.** [check_cte](../checks/compatibility.py)는 건물 4 아래의 계량기 5를 사용한다. 기존 tree.sql의 `subtree, meters`는 하나의 WITH 절에 순서대로 선언한 다중 CTE다. 다음과 같이 CTE 본문 안에 WITH를 선언하는 중첩도 별도로 시험했다.
-
-| 실제 실행한 형태 | 결과 |
-|---|---|
-| 일반 CTE 안에 일반 WITH를 중첩하고 ET_USAGE와 조인 | BDG2.M5 원본과 같은 12,124건 |
-| 일반 CTE 안에 재귀 WITH를 중첩하고 계층만 조회 | 건물 1개와 계량기 4개 |
-| 재귀 CTE와 ET_NODE(TRANSACTION) 조인 | 계량기 5 한 건 |
-| 재귀 CTE 하나와 ET_USAGE(TAG) 조인 | MACHCLI-ERR-2362 |
-
-다음 SQL은 중첩이나 ROLLUP 없이 같은 오류를 재현한다. 같은 재귀 결과를 TAG의 IN 서브쿼리에 사용하거나 집계 없이 TAG 값을 한 행만 조회해도 오류가 발생했다. 해당 빌드에서 확인한 실행 조건이며 엔진 내부 원인은 미확인이다.
+중첩 CTE와 자기 참조 재귀 CTE를 구분했다. 일반 WITH를 중첩해 TAG에 연결한 경우 12,124건, 일반 CTE 안의 재귀 WITH로 계층만 읽은 경우 5행, 재귀 결과와 TRANSACTION 조인은 1건으로 기존과 같았다. 다음 단일 재귀 CTE의 TAG 조인은 과거 2362에서 이번에 **12,124건**으로 바뀌었다. 같은 계량기를 직접 지정한 결과 및 재귀 결과를 IN에 넘긴 결과와 같다. 집계 없이 한 행만 읽는 문장도 성공했다.
 
 ```sql
 WITH RECURSIVE r(i,tag) AS (
@@ -75,39 +45,39 @@ WITH RECURSIVE r(i,tag) AS (
 SELECT COUNT(*) FROM r,ET_USAGE d WHERE r.tag=d.name AND r.i=5;
 ```
 
-[공조 결합 SQL](../sql/templates/impact_join.sql)에 AHU ID 2000과 2026-12-15 13~18시를 지정하면 EXPLAIN은 가능하고 실행은 MACHCLI-ERR-2362로 종료한다. [Energy Tree 결합 SQL](../sql/templates/tree.sql)도 전체 노드, electricity, 2017년 1월 1일 24시간에서 같다. 리터럴과 바인드 모두 재현했다. [재귀 SQL 원고](https://github.com/machbase/machbase/blob/703419a5999c50ccb45b445d495f059c809305c2/content/dbms/ai-search-graphrag/recursive-sql.kr.md)를 기준으로 결합 가능 여부를 시험했다.
-
-`bash checks/plans.sh`로 실행 계획을 비교한다. 배포 API는 재귀 결과에서 고유 이름을 얻어 TAG의 이름 조건에 전달한다. [호환성 시험](../checks/compatibility.py)에서 구역별 10분 평균과 [계층 시험](../checks/energy.py)에서 시간별 수량·합계를 독립 대조했다. 결합 SQL은 실행 결과가 없어 두 SQL 사이의 성능 배수나 결과 동등성을 주장할 수 없다.
+- [공조 결합 SQL](../sql/templates/impact_join.sql)에 AHU ID 2000과 2026-12-15 13~18시를 지정했다. 61구역 × 30개 구간의 ID·시각·온도를 대조했다. 1,830개 평균이 원시 분 데이터 및 앱의 두 단계 조회와 일치했다.
+- [Energy Tree 결합 SQL](../sql/templates/tree.sql)에 전체 노드, electricity, 2017-01-01 첫 24시간을 지정했다. 시간별 보고 수와 합계가 172대의 연간 배열에서 구한 값과 일치했다. 앱에서 관측 합계에 이 SQL을 사용한다. 결측 확인용 계량기 목록은 별도로 조회한다.
+- 두 결합 SQL 모두 바인드와 리터럴 결과가 같았다. 실행 계획과 실측 시간은 [검증 결과](verification.md)에 기록했다.
 
 ## BIM-005
 
-**구조화 NPY·NPZ의 연간 배열 투영**
+기존 `projection value is missing` 오류가 발생했던 [구조화 파일 조회](energy-tree.md#44-연간-곡선-파일과-array)를 재실행했다. 2016년 8,784칸과 2017년 8,760칸을 NPY와 NPZ에서 직접 읽었다. 네 파일의 1,688개 레코드에서 계량기 ID, 길이, 모든 칸의 유효 마스크 및 첫 원소가 NumPy와 일치했다. 별도 시험 테이블로 네 파일의 INSERT도 확인했다.
 
-[구조화 연간 파일 조회 SQL](energy-tree.md#44-연간-곡선-파일과-array)로 Bobcat·Fox 2016년의 8,784개 DOUBLE 필드를 읽으면 NPY와 NPZ 모두 MACHCLI-ERR-2848, projection value is missing을 반환했다. NaN이 없는 동일 길이 NPY에서도 재현됐다. 적재기는 두 파일을 비교한 뒤 NPY에서 결측을 JSON null로 바꿔 JSONL READ를 수행한다. 두 해 모두 원래 길이로 저장했다. 슬롯별 스칼라 열로 COPY한 파일은 두 형식 모두 READ로 재조회됐다.
+[적재기](../loader/annual.py)는 JSONL 변환을 제거하고 2016년은 NPY, 2017년은 NPZ의 `annual` 멤버에서 직접 적재한다. 두 해의 DB 저장 행 수는 각 422개다. 8,785개 원소를 쓰는 별도 상한 초과 시험에서 발생하는 2848은 의도한 거부다.
 
 ## BIM-006
 
-**함수 인자와 집계 결과의 타입 변환**
-
-숫자 바인드로 `ARRAY_SLICE([1,2,3],?,?)`를 실행하면 인자 타입 오류가 발생했다. 위치 인자에 `CAST(? AS LONG)`을 적용했다. 집계 결과 KSUM을 외부 ARG_MAX의 비교 값에 사용했을 때도 2037이 발생해 `CAST(KSUM(value) AS DOUBLE)`을 적용했다. [배포 쿼리](../jsh/energy_tree.js)로 두 연도와 stride 1·24 및 극값을 대조했다.
+`ARRAY_LENGTH(ARRAY_SLICE([1,2,3],?,?))`에 0과 2를 전달하면 2가 나온다. 실제 앱에서 시작 위치·개수·간격을 직접 전달해 두 연도와 stride 1·24를 확인했다. `ARG_MAX(bucket,v)` 등에 서브쿼리의 `KSUM(value) AS v`를 전달한 결과도 DOUBLE 변환 대조군과 일치했다. 계량기 5의 2017년 첫 주 최대 시각은 1월 2일 16시, 최소는 1월 3일 03시, 관측 합계는 2,891.7498 kWh다.
 
 ## BIM-008
 
-**CSV의 빈 문자열 적재**
-
-계량기 위쪽 노드의 빈 meter_kind·tag_name을 READ(CSV)로 저장할 때 MACHCLI-ERR-2233이 발생했다. TRANSACTION용 CSV에서만 해당 필드에 하이픈을 기록하고 kind가 METER인 행만 집계한다. 618노드 중 422개가 말단으로 확인됐다.
+`tree.csv`의 상위 196개 노드에서 `meter_kind`와 `tag_name`을 빈 문자열로 저장했다. `INSERT INTO ET_NODE SELECT * FROM READ(…,'format=csv','header=true')` 실행 후 618행을 원래 계층과 필드별로 비교했다. 하이픈 대체 처리를 삭제했다.
 
 ## BIM-009
 
-**JSH 프록시 시작 경로**
+시험용으로 배포한 [서비스](../jsh/service.js)에서 UI 경로 등록 부분만 바꾸고 매번 bems를 재시작했다. 같은 Neo 프록시에 GET을 보내 리디렉션을 추적했다.
 
-프록시를 거쳐 `/web/services/bems/ui/`를 열었을 때 경로가 `ui/ui/`로 바뀌어 404가 발생했다. JSH에 내부 경로 `/ui`와 `/ui/`를 모두 등록하고 같은 HTML을 반환한다. 배포 후 Chromium에서 프록시로 3D·차트·다운로드를 확인했다.
+| JSH 내부 등록 | 외부 `/web/services/bems/ui/` | 외부 `/web/services/bems/ui/demo.html` |
+|---|---|---|
+| `server.static("/ui", base + "web")` | 301 → `/web/services/bems/ui/ui/` → 404 | 200 |
+| 시작 HTML에 `/ui/`만 등록 | 같은 경로로 301 → 404 | 200 |
+| 시작 HTML에 `/ui`와 `/ui/` 모두 등록 | 200, 리디렉션 없음 | 200 |
+
+마지막 설정을 복원한 뒤 Chromium에서 공간 분석·질문·Energy Tree·다운로드를 확인했다. 어느 계층에서 경로가 중복되는지 내부 원인은 확정하지 않았다.
 
 ## BIM-010
 
-**Neo HTTP의 가변 길이 ARRAY 결과 반환**
-
-2026-12-16에 같은 Linux 빌드의 [데모 HTTP 클라이언트](../loader/neo.py)로 `POST /db/query`를 실행했다. 아래 문장은 각각 한 요청으로 실행한다. 파일을 열거나 값을 바인드하지 않아도 두 번째 문장에서 오류가 발생한다.
+Neo의 `POST /db/query`로 다음 문장을 한 번에 하나씩 실행했다.
 
 ```sql
 SELECT [1,2,3];
@@ -117,15 +87,15 @@ SELECT ARRAY_LENGTH(ARRAY_SLICE([1,2,3],0,2)),
        ARRAY_AT(ARRAY_SLICE([1,2,3],0,2),1);
 ```
 
-| 조회 조건 | 관측 결과 |
+| 조회 조건 | CI 50766201477의 실제 응답 |
 |---|---|
-| 배열 리터럴을 직접 반환 | `[1,2,3]` |
-| 슬라이스를 직접 반환 | `MACHCLI-ERR-2848` · `client must support variable-length ARRAY values` |
-| 같은 슬라이스의 길이와 원소를 각각 반환 | 길이 2, 원소 1과 2 |
-| `ET_ANNUAL`의 `curve_id=52016`에서 `curve` 또는 `ARRAY_SLICE(curve,0,2)` 반환 | `MACHCLI-ERR-2848` · `client must support variable-length ARRAY metadata above 1024 elements` |
-| 위 두 칸의 길이와 원소를 각각 반환 | 길이 2, 원소 71.0001과 71.5 |
+| 배열 리터럴 직접 반환 | `[1,2,3]` |
+| 리터럴의 슬라이스 직접 반환 | `MACHCLI invalid ARRAY payload size` |
+| 같은 슬라이스의 길이와 원소 | 2, 1, 2 |
+| `ET_ANNUAL`에서 `curve_id=52016`의 `curve` 또는 `ARRAY_SLICE(curve,0,2)` 반환 | 둘 다 `MACHCLI invalid ARRAY payload size` |
+| 위 슬라이스의 길이와 원소 | 2, 71.0001, 71.5 |
 
-[BIM-005](#bim-005)는 구조화 파일을 읽을 때 `projection value is missing`이 발생한다. 이 항목은 SQL에서 슬라이스를 계산한 뒤 결과 열로 배열을 전달할 때 재현된다. [BIM-006](#bim-006)의 인자 타입을 LONG으로 지정해도 직접 반환 제한은 남는다. [Energy Tree 서비스](../jsh/energy_tree.js)는 `ARRAY_LENGTH`, `ARRAY_VALID_MASK`, `ARRAY_AT`을 사용해 길이, 마스크, 개별 측정값을 반환한다. 지원 여부는 이 빌드의 HTTP 조회 경로에서만 확인했다.
+이전 2848과 메시지가 달라졌지만 결과 배열을 받을 수 없다는 현상은 남았다. 파일 없이도 재현되므로 BIM-005와 별개로 관리한다. [차트 API](../jsh/energy_tree.js)는 길이·마스크와 개별 측정값을 스칼라로 조회한다. 판정 범위는 이 빌드의 Neo HTTP 경로다.
 
 ## BIM-002
 
@@ -137,7 +107,9 @@ B59 ele.csv의 2018-11-12 정오부터 30일간 필요한 2,880개 표본 중 1,
 
 **시간 ROLLUP 완료 확인**
 
-**종결 · 집계 완료 확인 누락.** 기존 적재기는 HTTP 전송 후 10초만 기다렸다. 시간 ROLLUP의 기동 주기는 3,600초였고 최초 조회 시 아직 처리할 원본이 남아 있었다. 같은 장비에서 재적재나 REBUILD 없이 [ROLLUP_FORCE](https://github.com/machbase/machbase/blob/703419a5999c50ccb45b445d495f059c809305c2/content/dbms/reference/sql/syntax/execute-procedure-syntax.kr.md#rollup-force)만 실행해 정상 결과를 확인했다. 제품 결함 집계에서 제외한다.
+2026-12-22에 SEC → MIN → HOUR 순으로 강제 처리했다. MQTT 4분 748건을 포함한 최종 처리 위치는 세 단계 모두 8,079,148이었다. 고정 24시간의 원본 269,280개와 모든 버킷이 다시 일치했다.
+
+**2026-12-16 최초 조사 기록.** 기존 적재기는 HTTP 전송 후 10초만 기다렸다. 시간 ROLLUP의 기동 주기는 3,600초였고 최초 조회 시 아직 처리할 원본이 남아 있었다. 같은 장비에서 재적재나 REBUILD 없이 [ROLLUP_FORCE](https://github.com/machbase/machbase/blob/703419a5999c50ccb45b445d495f059c809305c2/content/dbms/reference/sql/syntax/execute-procedure-syntax.kr.md#rollup-force)만 실행해 정상 결과를 확인했다. 제품 결함 집계에서 제외한다.
 
 | 같은 인스턴스의 관측값 | 강제 처리 전 | 강제 처리 후 |
 |---|---:|---:|

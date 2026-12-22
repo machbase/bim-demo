@@ -37,7 +37,7 @@
 | 1 | `loader/annual.py` | 메타데이터의 `site_id`, `primaryspaceusage`, `building_id`와 `data/meters/cleaned/*.csv`의 열 이름을 대조한다. 원본 해시, 사이트, 종류별 단위와 시간축 규약을 기록한다. |
 | 2 | `loader/annual.py` | Python으로 시각 × 건물 표를 읽고 `meter_id,slot_time,reading`의 긴 CSV로 변환한다. `(building_id, meter_kind)`에 고유 계량기 ID를 부여한다. 빈 칸은 건너뛰고 0은 보존한다. |
 | 3 | `sql/energy_tree/schema.sql`, `loader/annual.py` | TRANSACTION에 계층과 연간 곡선, TAG에 관측값을 적재한다. `READ(CSV)` 행 수·합계를 Python과 대조한다. |
-| 4 | `loader/annual.py` | 연도별 NPY와 NPZ를 만든다. 두 형식을 Python에서 대조한 뒤 NPY를 JSONL로 변환하여 적재한다. 같은 계량기·연도의 중복을 차단한다. |
+| 4 | `loader/annual.py` | 연도별 NPY와 NPZ를 만든다. Python에서 두 형식을 대조한 뒤 2016년 NPY와 2017년 NPZ를 READ로 직접 적재한다. 같은 계량기·연도의 중복을 차단한다. |
 | 5 | `sql/templates/meters.sql`, `jsh/energy_tree.js` | 재귀 범위, 원본 합계, FILL 비교, 연간 슬라이스, 파일 내보내기를 등록한다. 함수 인자 바인드의 최초 실행과 재실행 결과를 비교한다. |
 | 6 | `web/app.js`, `checks/energy.py` | 클릭 연동, 연도 비교, SQL 보기, 파일 재조회와 아래 ET01~ET09를 검증한다. 실패와 실행 차단은 [시험 이슈 목록](test-issues.md)에 연결한다. |
 
@@ -74,7 +74,7 @@ GROUP BY c1;
 
 ### 4.2 클릭한 노드 아래 모든 계량기의 관측 합계
 
-아래 결합 SQL은 [호환성 시험용](../sql/templates/tree.sql)이다. 지정 빌드에서 오류 2362가 발생해 [재귀 계량기 조회](../sql/templates/meters.sql)와 [TAG 집계](../jsh/energy_tree.js)를 나눴다. 동일 요청의 trace에서 두 SQL을 모두 확인할 수 있다.
+[결합 SQL](../sql/templates/tree.sql)은 하위 계량기를 찾고 TAG의 시간별 합계와 보고 수를 구한다. [실제 API](../jsh/energy_tree.js)에서 이 SQL을 실행한다. 결측 정책의 EXPECT KEYS에는 [별도 계량기 목록](../sql/templates/meters.sql)을 전달해 관측이 전혀 없는 태그도 포함한다. [BIM-003 재시험](test-issues.md#bim-003)에서 원래 오류 2362가 해소됐다.
 
 ```sql
 WITH RECURSIVE subtree(node_id, depth) AS (
@@ -134,7 +134,7 @@ FROM (
 
 ### 4.4 연간 곡선 파일과 ARRAY
 
-아래 구조화 파일의 직접 투영은 오류 2848 재현용이다. [실제 적재기](../loader/annual.py)는 두 형식의 ID·원소를 확인한 뒤 JSONL의 null을 보존해 READ로 적재한다. 4.6절의 시간별 열로 펼친 NPY·NPZ는 두 형식 모두 Neo에서 직접 읽고 쓴다.
+[적재기](../loader/annual.py)는 2016년 NPY와 2017년 NPZ의 구조화 배열을 READ로 직접 투영한다. [회귀 시험](../checks/compatibility.py)에서는 두 해의 두 형식 모두에서 계량기 ID, 길이, 유효 마스크와 첫 원소를 확인한다. HTTP로 가변 배열 자체를 돌려주는 경우에는 [BIM-010](test-issues.md#bim-010)이 남아 있어 차트에는 스칼라 값을 보낸다.
 
 Python에서 연도별로 구조화 레코드를 만든다. 각 레코드에 계량기 ID와 1차원 수치 배열을 넣는다. 단순한 2차원 행렬은 열로 펼쳐질 수 있다. 아래 `grid`는 한 해의 계량기 × 달력 시각 배열이며 결측은 NaN, 실제 0은 0이다. 무한값은 변환 오류로 처리한다.
 
@@ -175,7 +175,7 @@ FROM ET_ANNUAL
 WHERE meter_id = ? AND yr = ?;
 ```
 
-배포 코드에서는 각 위치 인자에 `CAST(? AS LONG)`을 적용한다. 두 번의 `ARRAY_SLICE`에 같은 `(start, count, stride)`를 순서대로 바인드한다. 0부터 시작하고 두 번째 수는 선택할 원소 개수다. 동일 prepared statement로 `(0,168,1)`과 `(0,7,24)`를 연이어 실행한다. 다음으로 연도와 마지막 원소 위치를 바꿔 이전 행의 길이·마스크가 남지 않는지 본다. 리터럴 SQL을 대조군으로 두고 바인드가 거부되면 오류를 기록한다.
+위치 인자에 숫자를 그대로 전달한다. 두 번의 `ARRAY_SLICE`에 같은 `(start, count, stride)`를 순서대로 바인드한다. 0부터 시작하고 두 번째 수는 선택할 원소 개수다. 동일 prepared statement로 `(0,168,1)`과 `(0,7,24)`를 연이어 실행한다. 다음으로 연도와 마지막 원소 위치를 바꿔 이전 행의 길이·마스크가 남지 않는지 본다. 리터럴 SQL을 대조군으로 두고 바인드가 거부되면 오류를 기록한다.
 
 실제 차트 값은 `ARRAY_AT(curve, ?)`로 표본을 확인하고, 여러 시각은 아래 4.6의 SELECT로 요청 범위만 가져온다. 전체 ARRAY의 직접 전송을 가정하지 않는다. 마스크는 하위 비트부터 읽으며 바이트 수는 2016년 1,098, 2017년 1,095다. DB 결과와 클라이언트 수신 길이를 각각 대조한다.
 
@@ -249,7 +249,7 @@ FROM READ('{OUT}/m11_2016.npz', 'format=npz',
 
 ### Linux 검증 결과
 
-[실측 보고서](verification.md)를 참고한다. 173개 건물의 422개 계량기에서 실측 6,942,045건과 연간 844행을 적재했다. [시험 이슈](test-issues.md)에 직접 조인과 구조화 배열 투영 제약을 기록했다. 브라우저 검증은 완료했고 90초 영상은 구성안으로 남겨 두었다.
+[실측 보고서](verification.md)를 참고한다. 173개 건물의 422개 계량기에서 실측 6,942,045건과 연간 844행을 적재했다. [시험 이슈](test-issues.md)에 재귀 조인과 구조화 배열 투영의 재시험 결과를 기록했다. 실제 영상은 [9장](demo-script.md#9-energy-tree)에서 브라우저 조작과 결과를 보여 준다.
 
 ## 8. 지정 매뉴얼
 

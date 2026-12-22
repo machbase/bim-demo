@@ -62,7 +62,7 @@ def convert():
     with (data / "tree.csv").open("w") as f:
         w = csv.writer(f)
         w.writerow(["node_id", "parent_id", "kind", "label", "meter_kind", "tag_name"])
-        w.writerows([[v if v != "" else "-" for v in n] for n in nodes])
+        w.writerows(nodes)
     with (data / "axis.csv").open("w") as f:
         f.write("yr,slot_no\n")
         for year, size, start in [(2016, 8784, 0), (2017, 8760, 8784)]:
@@ -76,21 +76,11 @@ def convert():
             assert not np.isinf(rows["curve"]).any()
             np.save(data / f"annual_{year}.npy", rows, allow_pickle=False)
             np.savez_compressed(data / f"annual_{year}.npz", annual=rows)
-            # Long structured NumPy fields fail direct projection on this CI build.
-            # Verify both media before converting the NPY records to JSONL.
             records = np.load(data / f"annual_{year}.npy", allow_pickle=False)
             with np.load(data / f"annual_{year}.npz", allow_pickle=False) as compressed:
                 member = compressed["annual"]
                 for field in ("mid", "curve"):
                     np.testing.assert_array_equal(records[field], member[field])
-            with (data / f"annual_{year}.jsonl").open("w") as out:
-                for mid, curve in records:
-                    out.write(
-                        json.dumps(dict(mid=int(mid), curve=curve.tolist())).replace(
-                            "NaN", "null"
-                        )
-                        + "\n"
-                    )
     return curves, grid
 
 
@@ -104,10 +94,12 @@ def load():
                 f"insert into {table} select * from read('{data}/{file}.csv','format=csv','header=true')"
             )
         print(table, query("select count(*) from " + table), flush=True)
-    for y in [2016, 2017]:
+    for y, ext in [(2016, "npy"), (2017, "npz")]:
         if not query(f"select count(*) from et_annual where yr={y}")[0][0]:
+            member = ",'array=annual'" if ext == "npz" else ""
             query(f"""insert into et_annual select mid*10000+{y},mid,{y},curve
-            from read('{data}/annual_{y}.jsonl','format=jsonl','project.mid=mid','type.mid=LONG',
+            from read('{data}/annual_{y}.{ext}','format={ext}'{member},
+                      'nan_as_null=true','project.mid=mid','type.mid=LONG',
                       'project.curve=curve','type.curve=DOUBLE[8784]')""")
         print(
             y,

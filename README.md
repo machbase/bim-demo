@@ -1,6 +1,6 @@
 # BIM 온톨로지 기반 BEMS 데모
 
-[공간 분석을 연다](http://127.0.0.1:15654/web/services/bems/ui/). 이 주소는 Neo가 실행 중인 Linux 장비에서 사용한다. 상단에서 **공간 분석**, **Energy Tree**, **운영 대시보드**를 전환한다.
+[공간 분석을 연다](http://127.0.0.1:16654/web/services/bems/ui/). 이 주소는 Neo가 실행 중인 Linux 장비에서 사용한다. 상단에서 **공간 분석**, **Energy Tree**, **운영 대시보드**를 전환한다.
 
 ![실제 Clinic 3D 화면과 야간 누수 그래프](docs/screens/clinic.png)
 
@@ -12,9 +12,11 @@
 
 [개발 설계서](docs/design.md) · [Energy Tree 설계](docs/energy-tree.md) · [Linux 시험 결과](docs/verification.md) · [시험 이슈](docs/test-issues.md) · [매뉴얼 #169](https://github.com/machbase/machbase/issues/169)
 
+[시연 대본 7안](docs/demo-script.md) · [한국어 자막](docs/bim-demo.ko.srt) · [빌드별 이슈 판정](docs/test-issues.md)
+
 ## Linux x64에서 처음 설치하기
 
-Python 3.11과 venv, Node.js 18과 npm, curl, unzip, GitHub CLI가 필요하다. 이 비공개 저장소의 릴리스를 읽을 수 있는 계정으로 gh에 로그인한다. 저장소 루트에서 실행한다. Neo의 SYS 암호는 터미널에서 입력한다.
+Python 3.11과 venv, Node.js 18과 npm, curl, unzip, GitHub CLI가 필요하다. Actions 아티팩트를 받을 수 있는 계정으로 gh에 로그인한다. 저장소 루트에서 실행한다. Neo의 SYS 암호는 터미널에서 입력한다.
 
 ```bash
 read -rsp 'Neo SYS password > ' BEMS_DB_PASSWORD
@@ -22,14 +24,16 @@ export BEMS_DB_PASSWORD
 bash setup.sh
 ```
 
-setup.sh는 [CI 49454285161 보관본](https://github.com/machbase/bim-demo/releases/tag/neo-linux-x64-49454285161)의 ZIP과 바이너리 SHA-256을 검증한다. 원본 파일, Python·Three.js, 로컬 Ollama 모델을 준비하고 전용 Neo에 두 시나리오를 적재한다. 로컬 DB, 토큰, 모델, 원자료, 내보낸 파일은 모두 `.cache/` 아래에 있다. 원자료나 매핑을 바꿀 때는 빈 데이터 디렉터리에서 다시 준비한다. 기존 DB의 일부 데이터만 덮어쓰지 않는다.
+setup.sh는 [Neo CI 50766201477](https://github.com/machbase/neo-server/actions/runs/50766201477) (커밋 `1dbde5e1`)의 ZIP과 바이너리 SHA-256을 검증한다. [설계서 2.2절](docs/design.md#22-배포-zip-보관과-재현)에 빌드별 ZIP 보관 위치를 기록했다. 원본 파일, Python·Three.js, 로컬 Ollama 모델을 준비하고 전용 Neo에 두 시나리오를 적재한다. 로컬 DB, 토큰, 모델, 원자료, 내보낸 파일은 모두 `.cache/` 아래에 있다. 원자료나 매핑을 바꿀 때는 빈 데이터 디렉터리에서 다시 준비한다. 기존 DB의 일부 데이터만 덮어쓰지 않는다.
 
 | 로컬 서비스 | 포트 |
 |---|---|
-| Neo HTTP / MQTT / shell / Mach | 15654 / 15653 / 15652 / 15656 |
+| Neo HTTP / MQTT / shell / Mach | 16654 / 16653 / 16652 / 16656 |
 | JSH bems / Ollama | 18890 / 21434 |
 
-화면이나 SQL만 변경하면 `bash deploy.sh`로 다시 배포한다. 장비를 재시작하면 `bash start-models.sh`와 `bash start-neo.sh -d`로 모델과 DB를 기동한다. Neo의 bems 서비스는 자동 시작으로 설치한다. 기동 후 `curl -fsS http://127.0.0.1:15654/web/services/bems/api/health`로 확인한다.
+화면이나 SQL만 변경하면 `bash deploy.sh`로 다시 배포한다. 장비를 재시작하면 `bash start-models.sh`와 `bash start-neo.sh -d`로 모델과 DB를 기동한다. Neo의 bems 서비스는 자동 시작으로 설치한다. 기동 후 `curl -fsS http://127.0.0.1:16654/web/services/bems/api/health`로 확인한다.
+
+시연이 끝나면 저장소 루트에서 `bash stop.sh`를 실행한다. 이 설치본의 PID와 실행 파일을 확인한 후 Neo와 전용 Ollama를 중지한다. JSH 서비스는 Neo 종료 시 함께 내려간다. DB와 모델은 다음 실행을 위해 보존한다.
 
 ## MQTT와 시험
 

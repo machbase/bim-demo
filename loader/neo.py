@@ -11,7 +11,7 @@ import requests
 root = Path(__file__).resolve().parents[1]
 data = root / ".cache/data"
 src = root / ".cache/input"
-url = "http://127.0.0.1:15654"
+url = "http://127.0.0.1:16654"
 model_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:21434")
 token = (root / ".cache/run/token-output").read_text().strip()
 session = requests.Session()

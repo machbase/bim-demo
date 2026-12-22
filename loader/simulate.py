@@ -26,7 +26,7 @@ def send(count, interval):
     series = dict(np.load(data / "series.npz"))
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.username_pw_set(token)
-    client.connect("127.0.0.1", 15653)
+    client.connect("127.0.0.1", 16653)
     client.loop_start()
     try:
         for i in range(count):
