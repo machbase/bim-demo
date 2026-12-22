@@ -21,7 +21,7 @@
 
 ## 재현 및 판정 방법
 
-[설치와 MQTT 2분 준비](../README.md) 후 시뮬레이터가 멈춘 상태에서 실행한다.
+[README](../README.md)에 따라 데모를 설치하고 MQTT로 2분치 데이터를 전송한다. 시뮬레이터가 멈춘 상태에서 아래 명령을 실행한다.
 
 ```bash
 source .cache/venv/bin/activate

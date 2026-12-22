@@ -68,7 +68,7 @@
 
 ## 다시 시험하기
 
-[설치 및 MQTT 두 분 준비](../README.md)를 먼저 수행한다. 아래 명령은 저장소 루트에서 실행한다.
+[README](../README.md)에 따라 데모를 설치하고 MQTT로 2분치 데이터를 전송한다. 아래 명령은 저장소 루트에서 실행한다.
 
 ```bash
 source .cache/venv/bin/activate
@@ -83,6 +83,6 @@ python -m checks.clinic
 bash stop.sh
 ```
 
-`checks/run.sh`는 임시 테이블을 만들어 공유·순환·집계·배열 경계를 시험하고 종료 시 삭제한다. 호환성 출력의 `BIM-010 OPEN`은 직접 반환 오류가 계속된다는 뜻이다. 상한 초과 8,785칸의 2848은 경계 시험의 기대값이다. `checks/plans.sh`와 `checks.scene8`은 설치 시 사용한 BEMS_DB_PASSWORD 환경 변수가 필요하다. `--mqtt`는 가상 시각을 한 분 전진시킨다. `checks/outage.sh`는 이 데모의 전용 모델 프로세스만 종료하고 재시작한다.
+`checks/run.sh`는 임시 테이블을 만들어 공유·순환·집계·배열 경계를 시험하고 종료 시 삭제한다. 호환성 출력의 `BIM-010 OPEN`은 직접 반환 오류가 계속된다는 뜻이다. 상한 초과 8,785칸의 2848은 경계 시험의 기대값이다. `checks/plans.sh`와 `checks.scene8`은 설치 시 사용한 BEMS_DB_PASSWORD 환경 변수가 필요하다. `--mqtt`를 사용하면 가상 시각이 1분 앞으로 이동한다. `checks/outage.sh`는 이 데모의 전용 모델 프로세스만 종료하고 재시작한다.
 
 [공간 분석](screens/clinic.png) · [공조 영향](screens/ahu.png) · [자연어 순위](screens/rank.png) · [Energy Tree](screens/energy.png) · [TQL](screens/tql.png)
